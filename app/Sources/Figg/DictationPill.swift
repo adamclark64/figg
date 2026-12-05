@@ -37,9 +37,9 @@ final class DictationPill {
         hosting.sizingOptions = []
         panel.contentView = hosting
         // The box follows the words: taller as a dictation gets longer.
-        textWatch = controller.$liveText.combineLatest(controller.$phase).sink { [weak self] text, phase in
+        textWatch = controller.$liveText.combineLatest(controller.$phase).sink { [weak self] now in
             MainActor.assumeIsolated {
-                self?.fit(DictationPanelView.headline(phase: phase, liveText: text))
+                self?.fit(DictationPanelView.headline(phase: now.1, liveText: now.0))
             }
         }
     }
@@ -263,7 +263,11 @@ struct DictationPanelView: View {
                 .font(.system(size: Self.headlineSize, weight: .semibold))
                 .foregroundStyle(isPlaceholder ? PanelColors.muted : PanelColors.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: presence.overflows ? .bottomLeading : .topLeading)
+                // A minimum of zero, or the frame would grow to the text
+                // and push the rest of the box out.
+                .frame(
+                    maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+                    alignment: presence.overflows ? .bottomLeading : .topLeading)
                 .clipped()
                 .mask {
                     LinearGradient(

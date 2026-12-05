@@ -33,13 +33,13 @@ public enum DictationPreview {
     static func quietest(_ samples: [Float], from earliest: Int, to latest: Int, sampleRate: Double) -> Int {
         let frame = max(1, Int(0.05 * sampleRate))
         var start = latest
-        var quietest = Float.greatestFiniteMagnitude
+        var least = Float.greatestFiniteMagnitude
         var i = earliest
         while i + frame <= latest {
             var energy: Float = 0
             for k in i..<(i + frame) { energy += samples[k] * samples[k] }
-            if energy <= quietest {
-                quietest = energy
+            if energy <= least {
+                least = energy
                 start = i
             }
             i += frame

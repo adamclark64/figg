@@ -285,8 +285,8 @@ final class DictationController: ObservableObject {
         play(.stop)
         show(.transcribing)
         let run = generation
-        let session = session
-        Task { await finish(samples, run: run, session: session) }
+        let mine = session
+        Task { await finish(samples, run: run, session: mine) }
     }
 
     /// Transcribes and types one dictation. `session` is the dictation's
