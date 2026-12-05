@@ -25,10 +25,12 @@ private struct ClaudeSettingsForm: View {
     var body: some View {
         Form {
             Section {
-                ClaudeAppRow(name: "Claude Desktop", link: connector.status.desktop, canConnect: canConnect) {
+                ClaudeAppRow(name: "Claude Desktop", link: connector.status.desktop,
+                             problem: connector.status.desktopProblem, canConnect: canConnect) {
                     connector.connectDesktop()
                 }
-                ClaudeAppRow(name: "Claude Code", link: connector.status.code, canConnect: canConnect) {
+                ClaudeAppRow(name: "Claude Code", link: connector.status.code,
+                             problem: connector.status.codeProblem, canConnect: canConnect) {
                     connector.connectCode()
                 }
                 if let message = connector.message {
@@ -65,14 +67,21 @@ private struct ClaudeSettingsForm: View {
 private struct ClaudeAppRow: View {
     let name: String
     let link: ClaudeLink
+    let problem: String?
     let canConnect: Bool
     let connect: () -> Void
 
     var body: some View {
-        HStack {
-            Text(name)
-            Spacer()
-            state
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name)
+                Spacer()
+                state
+            }
+            if link == .broken, let problem {
+                Text(problem).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -87,6 +96,11 @@ private struct ClaudeAppRow: View {
                 Button("Connect", action: connect)
             } else {
                 Text("Not connected").foregroundStyle(.secondary)
+            }
+        case .broken:
+            HStack {
+                Label("Can't start", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                if canConnect { Button("Repair", action: connect) }
             }
         }
     }
@@ -109,16 +123,28 @@ struct ClaudeSuggestionCard: View {
                     Text("Ask Claude about your meetings").font(.headline).foregroundStyle(theme.ink)
                     Text(privacyNote).font(.callout).foregroundStyle(theme.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
+                    ForEach([connector.status.desktopProblem, connector.status.codeProblem].compactMap { $0 }, id: \.self) {
+                        Text($0).font(.callout).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let message = connector.message {
                         Text(message).font(.callout).foregroundStyle(theme.ink)
                     }
                     HStack {
-                        if connector.status.desktop == .notConnected {
+                        switch connector.status.desktop {
+                        case .notConnected:
                             Button("Connect Claude Desktop") { connector.connectDesktop() }
                                 .buttonStyle(.borderedProminent)
+                        case .broken:
+                            Button("Repair Claude Desktop") { connector.connectDesktop() }
+                                .buttonStyle(.borderedProminent)
+                        case .connected, .notInstalled:
+                            EmptyView()
                         }
-                        if connector.status.code == .notConnected {
-                            Button("Add to Claude Code") { connector.connectCode() }
+                        switch connector.status.code {
+                        case .notConnected: Button("Add to Claude Code") { connector.connectCode() }
+                        case .broken: Button("Repair Claude Code") { connector.connectCode() }
+                        case .connected, .notInstalled: EmptyView()
                         }
                         Button("Not now", action: dismiss).buttonStyle(.borderless)
                     }

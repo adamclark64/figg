@@ -18,10 +18,38 @@ Desktop and Claude Code: *Not installed*, a **Connect** button, or
   figg-mcp>`, so every new session can use it. If that fails, the tab shows
   the command to run in a terminal.
 
+Claude is given `~/Library/Application Support/figg/bin/figg-mcp`, a link
+that figg points at its own `figg-mcp` each time it starts, so moving,
+renaming or updating Figg.app does not break the connection: open figg once
+from its new place and it is fixed. When several copies of figg are on the
+Mac, the link follows whichever was opened last.
+
 After a meeting finishes, figg also shows a card once with the same buttons
 if Claude is installed but not connected. **Not now** hides it for good; the
 "Suggest connecting Claude after a meeting" switch in the Claude tab (or
 `claude.suggest` in config.yaml) brings it back.
+
+## If Claude says figg couldn't start
+
+The Claude tab checks every figg entry Claude has and shows **Can't start**,
+with the reason, when Claude could not run one:
+
+- **"…points at …/figg-mcp, which is no longer there"** (Claude shows
+  "figg meetings couldn't start. Its command wasn't found."): Figg.app was
+  moved, renamed or deleted since it was connected. Click **Repair**: for
+  Claude Desktop that installs the extension again (click **Install** in
+  Claude), for Claude Code it removes and re-adds `figg`.
+- **"…runs node, not figg's own server"** (Claude shows "figg couldn't
+  start."): a `figg` entry in `claude_desktop_config.json` that figg did not
+  make, usually an older hand-made setup. figg never edits Claude's config,
+  so remove it yourself: quit Claude, open Settings, Developer, Edit Config,
+  delete the `figg` entry under `mcpServers`, and reopen Claude. figg's own
+  server needs no node. If you want to keep that entry, its own runtime must
+  start: a Homebrew `node` that fails with `dyld: Library not loaded` needs
+  `brew reinstall node`.
+
+Claude starts every entry, so one broken entry shows Claude's error even
+when another works; the tab reports the broken one.
 
 ## What Claude can do
 

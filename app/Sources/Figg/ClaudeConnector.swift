@@ -15,13 +15,20 @@ final class ClaudeConnector: ObservableObject {
 
     private let detector = ClaudeDetector(desktopInstalled: { ClaudeConnector.desktopApp != nil })
 
+    /// What Claude is told to run: the fixed link (`MCPLauncher`) when it
+    /// could be made, else the app's own figg-mcp. Nil in a `swift run`
+    /// build, which has no app bundle.
+    let server: URL?
+
     init() {
+        server = Self.bundledServer.map { bundled in
+            (try? MCPLauncher.update(link: MCPLauncher.standardLink(), to: bundled)) ?? bundled
+        }
         refresh()
     }
 
     /// figg-mcp sits beside the app binary in Figg.app/Contents/MacOS.
-    /// Nil in a `swift run` build, which has no app bundle.
-    var server: URL? {
+    private static var bundledServer: URL? {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/figg-mcp")
         return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
     }
@@ -53,15 +60,22 @@ final class ClaudeConnector: ObservableObject {
         }
     }
 
-    /// Runs `claude mcp add`; if that fails, shows the command to run by hand.
+    /// Runs `claude mcp add` (after removing a broken entry); if that
+    /// fails, shows the command to run by hand.
     func connectCode() {
         guard let server, let cli = status.codeCLI else { return }
         do {
-            try ClaudeCodeSetup.add(cli: cli, server: server)
+            if status.code == .broken {
+                try ClaudeCodeSetup.readd(cli: cli, server: server)
+            } else {
+                try ClaudeCodeSetup.add(cli: cli, server: server)
+            }
             codeCommand = nil
             message = "Added. New Claude Code sessions can read your meetings."
         } catch {
-            codeCommand = ClaudeCodeSetup.command(server: server)
+            let add = ClaudeCodeSetup.command(server: server)
+            let remove = "claude " + ClaudeCodeSetup.removeArguments().joined(separator: " ")
+            codeCommand = status.code == .broken ? "\(remove); \(add)" : add
             message = "Claude Code said: \(error.localizedDescription) You can run the command below in a terminal instead."
         }
         refresh()
