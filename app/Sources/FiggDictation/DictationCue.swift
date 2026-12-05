@@ -41,14 +41,63 @@ public enum DictationCue: String, CaseIterable, Sendable {
         return self == .cancel ? v * 0.6 : v
     }
 
-    /// `samples` (16 kHz mono) with the start cue silenced: the first
-    /// `seconds` set to zero, so the timing of what follows is kept.
+    /// `samples` (16 kHz mono) with the start cue silenced: the start set to
+    /// zero for up to `seconds` (see `startMute`), so the timing of what
+    /// follows is kept.
     public static func silencingStart(_ samples: [Float], seconds: Double, sampleRate: Double = 16_000) -> [Float] {
-        let n = min(samples.count, max(0, Int(seconds * sampleRate)))
+        let n = startMute(samples, seconds: seconds, sampleRate: sampleRate)
         guard n > 0 else { return samples }
         var out = samples
         out.replaceSubrange(0..<n, with: repeatElement(0, count: n))
         return out
+    }
+
+    /// Louder than this (RMS, about -40 dBFS) just after the cue's moment
+    /// means someone is already talking.
+    static let speechLevel: Float = 0.01
+    /// A pause is at least this long. The closure inside a word ("okay",
+    /// "about") is shorter, so a cut never lands inside one.
+    static let pauseSeconds = 0.12
+
+    /// How many samples at the start to silence for a start cue that can be
+    /// heard for `seconds`.
+    ///
+    /// Normally all of them. But people often start talking before the cue
+    /// has finished, and a cut at a fixed moment then lands inside their
+    /// first word: the model hears the rest of it as a stray letter or two.
+    /// So when the audio just after the cue's moment is already loud, the
+    /// cut moves back to the last pause before that speech, and when there
+    /// is no pause nothing is silenced. Keeping a soft chime under the
+    /// words costs less than losing the first of them.
+    public static func startMute(_ samples: [Float], seconds: Double, sampleRate: Double = 16_000) -> Int {
+        let window = min(samples.count, max(0, Int(seconds * sampleRate)))
+        let frame = max(1, Int(0.02 * sampleRate))
+        // Nothing after the cue's moment to judge by.
+        guard window > 0, samples.count >= window + 2 * frame else { return window }
+        let after = rms(samples, window..<(window + 2 * frame))
+        guard after >= speechLevel else { return window }
+        let quiet = min(max(after * 0.15, 0.004), 0.02)
+        let needed = max(1, Int((pauseSeconds * sampleRate / Double(frame)).rounded(.up)))
+        var end = window
+        var run = 0
+        var pauseEnd = 0
+        while end >= frame {
+            if rms(samples, (end - frame)..<end) < quiet {
+                if run == 0 { pauseEnd = end }
+                run += 1
+                if run == needed { return pauseEnd }
+            } else {
+                run = 0
+            }
+            end -= frame
+        }
+        return 0
+    }
+
+    private static func rms(_ samples: [Float], _ range: Range<Int>) -> Float {
+        var sum: Float = 0
+        for i in range { sum += samples[i] * samples[i] }
+        return (sum / Float(max(range.count, 1))).squareRoot()
     }
 }
 

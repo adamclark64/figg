@@ -37,7 +37,14 @@ public enum HoldKey: String, Sendable, CaseIterable {
 ///
 /// Esc cancels either way, and nothing is typed. Pressing any other key
 /// while holding (fn+arrow, Option+letter) means the user is typing a
-/// shortcut, so that cancels too; in hands-free mode other keys are ignored.
+/// shortcut, so that cancels too, but only until words have been heard:
+/// after that another key (Return pressed a moment before the key comes up)
+/// must not throw the dictation away. In hands-free mode other keys are
+/// ignored.
+///
+/// Callers pass `now` as the time the event happened, not the time it was
+/// handled: starting the mic can hold the main thread for longer than a
+/// tap, and a tap measured late reads as a hold that recorded nothing.
 public struct HoldToTalk: Sendable {
     public enum Event: Equatable, Sendable {
         case start
@@ -85,10 +92,14 @@ public struct HoldToTalk: Sendable {
     /// A modifier changed. `keyCode` is the key that changed, `keyIsDown`
     /// whether the hold key's flag is now set, and `otherModifiers` whether
     /// any other modifier (Shift, Control, Option, Command) is held.
-    public mutating func flagsChanged(keyCode: UInt16, keyIsDown: Bool, otherModifiers: Bool, now: Date = Date()) -> Event? {
+    /// `heardSpeech` is whether this recording already holds words.
+    public mutating func flagsChanged(
+        keyCode: UInt16, keyIsDown: Bool, otherModifiers: Bool, heardSpeech: Bool = false, now: Date = Date()
+    ) -> Event? {
         guard keyCode == key.keyCode else {
-            // Another modifier went down during a hold: a shortcut.
-            if otherModifiers, case .holding = state {
+            // Another modifier went down during a hold: a shortcut, unless
+            // the user has already been talking.
+            if otherModifiers, !heardSpeech, case .holding = state {
                 state = .waitingForRelease
                 return .cancel
             }
@@ -121,10 +132,11 @@ public struct HoldToTalk: Sendable {
         }
     }
 
-    /// A non-modifier key went down.
-    public mutating func keyDown(keyCode: UInt16) -> Event? {
+    /// A non-modifier key went down. `heardSpeech` is whether this
+    /// recording already holds words; Esc cancels either way.
+    public mutating func keyDown(keyCode: UInt16, heardSpeech: Bool = false) -> Event? {
         if keyCode == Self.escapeKeyCode { return cancel() }
-        if case .holding = state {
+        if !heardSpeech, case .holding = state {
             state = .waitingForRelease
             return .cancel
         }

@@ -27,6 +27,28 @@ import Testing
         #expect(h.flagsChanged(keyCode: 63, keyIsDown: true, otherModifiers: false, now: t0 + 6) == .start)
     }
 
+    @Test func anotherKeyDoesNotCancelOnceWordsWereHeard() {
+        var h = HoldToTalk(key: .rightOption)
+        #expect(h.flagsChanged(keyCode: 61, keyIsDown: true, otherModifiers: false, now: t0) == .start)
+        // Return a moment before the key comes up, or Shift for a capital.
+        #expect(h.keyDown(keyCode: 36, heardSpeech: true) == nil)
+        #expect(h.flagsChanged(keyCode: 56, keyIsDown: true, otherModifiers: true, heardSpeech: true, now: t0 + 3) == nil)
+        #expect(h.isActive)
+        #expect(h.flagsChanged(keyCode: 61, keyIsDown: false, otherModifiers: false, heardSpeech: true, now: t0 + 4) == .stop)
+    }
+
+    @Test func escStillCancelsOnceWordsWereHeard() {
+        var h = HoldToTalk(key: .fn)
+        #expect(h.flagsChanged(keyCode: 63, keyIsDown: true, otherModifiers: false, now: t0) == .start)
+        #expect(h.keyDown(keyCode: HoldToTalk.escapeKeyCode, heardSpeech: true) == .cancel)
+    }
+
+    @Test func anotherKeyBeforeAnyWordsStillCancels() {
+        var h = HoldToTalk(key: .rightOption)
+        #expect(h.flagsChanged(keyCode: 61, keyIsDown: true, otherModifiers: false, now: t0) == .start)
+        #expect(h.keyDown(keyCode: 0) == .cancel)
+    }
+
     @Test func anOrdinaryTapCountsAsATap() {
         var h = HoldToTalk(key: .rightOption)
         _ = h.flagsChanged(keyCode: 61, keyIsDown: true, otherModifiers: false, now: t0)
@@ -170,11 +192,42 @@ import Testing
     }
 
     @Test func theStartCueIsSilencedButTimingIsKept() {
-        let samples = [Float](repeating: 0.5, count: 16_000)
+        // The cue, then quiet, then speech well after the cue's moment.
+        var samples = [Float](repeating: 0, count: 16_000)
+        for i in 0..<3_000 { samples[i] = 0.3 }
+        for i in 8_000..<16_000 { samples[i] = 0.5 }
         let out = DictationCue.silencingStart(samples, seconds: 0.25)
         #expect(out.count == samples.count)
         #expect(out[0..<4_000].allSatisfy { $0 == 0 })
-        #expect(out[4_000...].allSatisfy { $0 == 0.5 })
+        #expect(out[8_000...].allSatisfy { $0 == 0.5 })
+    }
+
+    @Test func speechThatStartsOverTheCueIsNotCutInsideItsFirstWord() {
+        // Quiet for 0.2 s, then talking from there on: the cue's moment
+        // (0.43 s) ends inside the first word.
+        var samples = [Float](repeating: 0.001, count: 16_000)
+        for i in 3_200..<16_000 { samples[i] = 0.3 }
+        // The cut lands in the quiet just before the word, within a frame of it.
+        let muted = DictationCue.startMute(samples, seconds: 0.43)
+        #expect(muted > 2_800 && muted <= 3_200)
+        let out = DictationCue.silencingStart(samples, seconds: 0.43)
+        #expect(out[0..<muted].allSatisfy { $0 == 0 })
+        #expect(out[3_200...].allSatisfy { $0 == 0.3 })
+    }
+
+    @Test func aGapInsideAWordIsNotTakenForAPause() {
+        // Talking from the start with a 60 ms closure ("okay"): too short
+        // to be a pause, so nothing is silenced.
+        var samples = [Float](repeating: 0.3, count: 16_000)
+        for i in 4_000..<4_960 { samples[i] = 0 }
+        #expect(DictationCue.startMute(samples, seconds: 0.43) == 0)
+        #expect(DictationCue.silencingStart(samples, seconds: 0.43) == samples)
+    }
+
+    @Test func quietAfterTheCueSilencesAllOfIt() {
+        var samples = [Float](repeating: 0.002, count: 16_000)
+        for i in 800..<4_000 { samples[i] = 0.2 }
+        #expect(DictationCue.startMute(samples, seconds: 0.43) == Int(0.43 * 16_000))
     }
 
     @Test func aShortRecordingIsAllSilencedWithoutCrashing() {
@@ -361,7 +414,55 @@ import Testing
     }
 }
 
+@Suite struct DictationPanelLayoutTests {
+    @Test func aLineOrTwoKeepsTheBoxAtItsOpeningSize() {
+        #expect(DictationPanelLayout.boxHeight(textHeight: 21, screenHeight: 900) == DictationPanelLayout.shortest)
+        #expect(DictationPanelLayout.boxHeight(textHeight: 42, screenHeight: 900) == DictationPanelLayout.shortest)
+    }
+
+    @Test func theBoxGrowsWithTheWords() {
+        let six = DictationPanelLayout.boxHeight(textHeight: 126, screenHeight: 900)
+        #expect(six == 126 + DictationPanelLayout.chrome)
+        #expect(!DictationPanelLayout.overflows(textHeight: 126, boxHeight: six))
+    }
+
+    @Test func itStopsAtItsTallestOrHalfTheScreen() {
+        let long = DictationPanelLayout.boxHeight(textHeight: 2_000, screenHeight: 900)
+        #expect(long == DictationPanelLayout.tallest)
+        #expect(DictationPanelLayout.overflows(textHeight: 2_000, boxHeight: long))
+        #expect(DictationPanelLayout.boxHeight(textHeight: 2_000, screenHeight: 600) == 300)
+        // A tiny screen never makes it smaller than it opens.
+        #expect(DictationPanelLayout.boxHeight(textHeight: 2_000, screenHeight: 200) == DictationPanelLayout.shortest)
+    }
+}
+
 @Suite struct DictationPreviewTests {
+    @Test func aDictationUnderTheLimitIsNotSettled() {
+        let samples = [Float](repeating: 0.1, count: 16_000 * 20)
+        #expect(DictationPreview.settlePoint(samples, from: 0) == nil)
+        // 30 s heard, 15 s of it settled already: 15 s is still one pass.
+        let more = [Float](repeating: 0.1, count: 16_000 * 30)
+        #expect(DictationPreview.settlePoint(more, from: 16_000 * 15) == nil)
+    }
+
+    @Test func aLongOneIsSettledUpToAPause() {
+        // 25 s of "speech" with one quiet half second, 10 s from the end.
+        var samples = [Float](repeating: 0.2, count: 16_000 * 25)
+        let pause = (16_000 * 15)..<(16_000 * 15 + 8_000)
+        for i in pause { samples[i] = 0 }
+        let cut = DictationPreview.settlePoint(samples, from: 0)
+        #expect(cut.map(pause.contains) == true)
+    }
+
+    @Test func settlingNeverReachesBackBeforeWhatIsSettled() {
+        let samples = [Float](repeating: 0.2, count: 16_000 * 60)
+        let from = 16_000 * 39
+        let cut = DictationPreview.settlePoint(samples, from: from)
+        #expect(cut != nil)
+        #expect((cut ?? 0) >= from)
+        #expect((cut ?? .max) <= samples.count - 16_000 * 8)
+    }
+
     @Test func aShortDictationIsPreviewedWhole() {
         let samples = [Float](repeating: 0.1, count: 16_000 * 10)
         let (tail, cut) = DictationPreview.tail(samples)

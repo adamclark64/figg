@@ -59,6 +59,13 @@ final class DictationController: ObservableObject {
     private static let ownPID = Int64(ProcessInfo.processInfo.processIdentifier)
     /// Bumped by Esc, so a transcription already running does not type.
     private var generation = 0
+    /// Bumped by every start. A dictation still being transcribed when the
+    /// next one starts types its text but leaves the panel alone.
+    private var session = 0
+    /// The live preview's settled part: how many samples of this recording
+    /// it covers, and its words (see `DictationPreview`).
+    private var settledSamples = 0
+    private var settledWords: [String] = []
 
     init(store: Store, transcriber: any Transcriber, settings: AppSettings) {
         self.store = store
@@ -114,6 +121,9 @@ final class DictationController: ObservableObject {
         if let cg = event.cgEvent, cg.getIntegerValueField(.eventSourceUnixProcessID) == Self.ownPID { return }
         if Date() < ignoreKeysUntil { return }
         let result: HoldToTalk.Event?
+        // Once words are in, another key no longer means "this was a
+        // shortcut": it must not throw away what was said.
+        let heardSpeech = capturing && !liveText.isEmpty
         switch event.type {
         case .flagsChanged:
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -122,9 +132,11 @@ final class DictationController: ObservableObject {
             // which one changed, so .option is not counted as "other" for it.
             let keyIsDown = flags.contains(isFn ? .function : .option)
             let others = flags.intersection([.shift, .control, .option, .command]).subtracting(isFn ? [] : .option)
-            result = holdToTalk.flagsChanged(keyCode: event.keyCode, keyIsDown: keyIsDown, otherModifiers: !others.isEmpty)
+            result = holdToTalk.flagsChanged(
+                keyCode: event.keyCode, keyIsDown: keyIsDown, otherModifiers: !others.isEmpty,
+                heardSpeech: heardSpeech, now: Self.time(of: event))
         case .keyDown:
-            result = holdToTalk.keyDown(keyCode: event.keyCode)
+            result = holdToTalk.keyDown(keyCode: event.keyCode, heardSpeech: heardSpeech)
             // Esc after the key is up: drop a dictation still being
             // transcribed, or just close the panel.
             if result == nil, event.keyCode == HoldToTalk.escapeKeyCode { dismiss() }
@@ -141,6 +153,15 @@ final class DictationController: ObservableObject {
         }
     }
 
+    /// When the key event happened, not when figg got to it. Starting the
+    /// mic can hold the main thread for half a second or more; the release
+    /// of a quick tap is then handled late, and timed by the clock it would
+    /// read as a long hold that recorded nothing (the panel opened and shut
+    /// at once).
+    private static func time(of event: NSEvent) -> Date {
+        Date(timeIntervalSinceNow: event.timestamp - ProcessInfo.processInfo.systemUptime)
+    }
+
     // MARK: Recording
 
     private func start() {
@@ -154,9 +175,12 @@ final class DictationController: ObservableObject {
         do {
             try capture.start()
             capturing = true
+            session += 1
             handsFree = false
             target = NSWorkspace.shared.frontmostApplication
             liveText = ""
+            settledSamples = 0
+            settledWords = []
             // After the mic is on, so the first word is never lost; the
             // cue's own moment is silenced in `heard`.
             startCueSeconds = play(.start)?.muteSeconds ?? 0
@@ -168,25 +192,43 @@ final class DictationController: ObservableObject {
         }
     }
 
-    /// Transcribes the latest of what has been heard about once a second,
-    /// so the words appear while the user speaks. Parakeet takes a fraction
-    /// of a second for a few seconds of audio; one pass at a time.
+    /// Transcribes what has been heard about once a second, so the words
+    /// appear while the user speaks. Parakeet takes a fraction of a second
+    /// for a few seconds of audio; one pass at a time. A long dictation is
+    /// settled piece by piece (`DictationPreview`), so every word stays in
+    /// the panel and a pass never grows.
     private func startLivePreview() {
         liveTask?.cancel()
         liveTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(700))
                 guard let self, self.capturing, await self.transcriber.isDownloaded() else { continue }
-                // Only the last stretch: see `DictationPreview`.
-                let (samples, cut) = DictationPreview.tail(self.heard(self.capture.snapshot()))
-                guard samples.count > 8_000, !SilenceGate.isSilent(samples) else { continue }
-                // Urgent, so it is not stuck behind meeting chunks. Stop and
-                // Esc cancel this task, which drops a pass still waiting.
-                guard let segments = try? await self.transcriber.transcribe(samples: samples, urgent: true),
-                      !Task.isCancelled, self.capturing else { continue }
+                let all = self.heard(self.capture.snapshot())
+                // Urgent, so no pass is stuck behind meeting chunks. Stop,
+                // Esc and a new start cancel this task, which drops a pass
+                // still waiting.
+                if let cut = DictationPreview.settlePoint(all, from: self.settledSamples) {
+                    let older = Array(all[self.settledSamples..<cut])
+                    var words: [String] = []
+                    if !SilenceGate.isSilent(older) {
+                        guard let segments = try? await self.transcriber.transcribe(samples: older, urgent: true),
+                              !Task.isCancelled, self.capturing else { continue }
+                        words = segments.compactMap { TranscriptCleaner.clean($0.text) }
+                    }
+                    self.settledWords += words
+                    self.settledSamples = cut
+                }
+                var words = self.settledWords
+                let open = Array(all[min(self.settledSamples, all.count)...])
+                if open.count > 8_000, !SilenceGate.isSilent(open) {
+                    guard let segments = try? await self.transcriber.transcribe(samples: open, urgent: true),
+                          !Task.isCancelled, self.capturing else { continue }
+                    words += segments.compactMap { TranscriptCleaner.clean($0.text) }
+                }
+                guard !words.isEmpty else { continue }
                 // The panel shows one run of text; breaks appear when typed.
-                self.liveText = (cut ? "… " : "") + DictationText.singleLine(DictationText.prepare(
-                    segments.compactMap { TranscriptCleaner.clean($0.text) },
+                self.liveText = DictationText.singleLine(DictationText.prepare(
+                    words,
                     spokenPunctuation: self.settings.config.dictation.spokenPunctuation,
                     removeFillers: self.settings.config.dictation.removeFillers))
             }
@@ -221,11 +263,21 @@ final class DictationController: ObservableObject {
             return
         }
         liveTask?.cancel()
-        let samples = heard(capture.stop())
+        let raw = capture.stop()
+        let samples = heard(raw)
         capturing = false
         handsFree = false
+        // Numbers only, to tell from the log how often talk starts over the cue.
+        let cueSamples = Int(startCueSeconds * 16_000)
+        if cueSamples > 0, raw.count > cueSamples {
+            let muted = DictationCue.startMute(raw, seconds: startCueSeconds)
+            if muted < cueSamples {
+                NSLog("figg dictation: speech began over the start sound; silenced %.2f s of %.2f s", Double(muted) / 16_000, startCueSeconds)
+            }
+        }
         // Under half a second of audio, or silence: nothing was said.
         guard samples.count > 8_000, !SilenceGate.isSilent(samples) else {
+            NSLog("figg dictation: dropped %.2f s as too short or silent", Double(samples.count) / 16_000)
             play(.cancel)
             show(.idle)
             return
@@ -233,12 +285,16 @@ final class DictationController: ObservableObject {
         play(.stop)
         show(.transcribing)
         let run = generation
-        Task { await finish(samples, run: run) }
+        let session = session
+        Task { await finish(samples, run: run, session: session) }
     }
 
-    private func finish(_ samples: [Float], run: Int) async {
+    /// Transcribes and types one dictation. `session` is the dictation's
+    /// own number: once a newer one has started the panel is the newer
+    /// one's, so this one only types and saves.
+    private func finish(_ samples: [Float], run: Int, session: Int) async {
         guard await transcriber.isDownloaded() else {
-            show(.note("Download the speech model in figg first"))
+            if session == self.session { show(.note("Download the speech model in figg first")) }
             return
         }
         let segments: [TranscriptSegment]
@@ -246,7 +302,7 @@ final class DictationController: ObservableObject {
             // Ahead of any meeting chunks waiting for the model.
             segments = try await transcriber.transcribe(samples: samples, urgent: true)
         } catch {
-            show(.note("Could not transcribe: \(error.localizedDescription)"))
+            if session == self.session { show(.note("Could not transcribe: \(error.localizedDescription)")) }
             return
         }
         let (_, element) = TextInserter.focusedField()
@@ -256,14 +312,15 @@ final class DictationController: ObservableObject {
             spokenPunctuation: settings.config.dictation.spokenPunctuation,
             removeFillers: settings.config.dictation.removeFillers)
         guard !text.isEmpty else {
-            show(.idle)
+            NSLog("figg dictation: nothing to type from %.1f s of audio", Double(samples.count) / 16_000)
+            if session == self.session { show(.idle) }
             return
         }
         // Esc was pressed while this was transcribing.
         guard run == generation else { return }
         // A new dictation started while this one was transcribing: still
         // type this one, but leave the panel to the new one.
-        let quiet = capturing
+        let quiet = session != self.session
         if !quiet { liveText = DictationText.singleLine(text).trimmingCharacters(in: .whitespaces) }
         let appName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
         let outcome = insert(text, showResult: !quiet)
