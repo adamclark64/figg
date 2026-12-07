@@ -32,6 +32,8 @@ final class MeetingWatcher {
         let apps = Set(MicUsage.appsUsingInput().map(MeetingDetector.parentBundleID))
         switch detector.update(apps: apps, isRecording: model.isRecording, isPaused: model.isPaused) {
         case let .started(app)?:
+            // Record starts in the background and leaves the meeting app in
+            // front: the recording widget appears, and its fig opens the note.
             prompt.show(
                 icon: "waveform",
                 title: "\(Self.displayName(app)) is using your microphone",
@@ -40,7 +42,6 @@ final class MeetingWatcher {
                 secondary: "Not now"
             ) { [weak model] in
                 Task { await model?.startRecording() }
-                Self.showMainWindow()
             }
         case let .ended(app)?:
             prompt.show(
