@@ -414,6 +414,13 @@ import Testing
     }
 }
 
+@Suite struct TypedEventTests {
+    @Test func aTypedEventCarriesOneCharacter() {
+        let pieces = KeystrokeChunks.split("Do you 👍🏽 é?", maxUTF16: KeystrokeChunks.unitsPerTypedEvent)
+        #expect(pieces == ["D", "o", " ", "y", "o", "u", " ", "👍🏽", " ", "é", "?"])
+    }
+}
+
 @Suite struct DictationPanelLayoutTests {
     @Test func aLineOrTwoKeepsTheBoxAtItsOpeningSize() {
         #expect(DictationPanelLayout.boxHeight(textHeight: 21, screenHeight: 900) == DictationPanelLayout.shortest)

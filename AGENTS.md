@@ -245,6 +245,11 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   moving back to a pause when speech begins over it (`DictationCue.startMute`),
   another key no longer cancelling once words are heard, and an older
   dictation leaving the panel to a newer one.
+  A stray lowercase letter glued to the front of typed text ("hDo you")
+  was seen in the Claude desktop app; its cause is not known. Typing is now
+  one character per key event (`KeystrokeChunks.unitsPerTypedEvent`) in
+  case the app mishandled events holding 20; if Dictation History shows
+  the letter too, it came from the transcript, not the typing.
   A dictation during a meeting recording is also heard by the meeting's mic
   and lands in its transcript as "Me". fn's own action (emoji, macOS
   dictation) still fires unless the user sets "Press 🌐 key to" to Do

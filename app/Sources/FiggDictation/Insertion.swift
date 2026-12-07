@@ -107,6 +107,14 @@ public enum InsertionRouter {
 /// CGEvent carries at most 20 UTF-16 units per event; pieces never split a
 /// character (emoji, accented letters).
 public enum KeystrokeChunks {
+    /// How much text one typed key event carries: one character, as a real
+    /// key press does. A browser or Electron app takes an event holding
+    /// several characters down its input-method path, not its typing path,
+    /// and web editors fed a burst of those have shown a stray letter glued
+    /// to the front of the text. One character an event is slower (about a
+    /// millisecond each) but is what every app is built to receive.
+    public static let unitsPerTypedEvent = 1
+
     public static func split(_ text: String, maxUTF16: Int = 20) -> [String] {
         var out: [String] = []
         var current = ""
