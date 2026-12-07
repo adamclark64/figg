@@ -63,6 +63,7 @@ macOS permissions, or Bedrock.
 ## Meeting detection
 - [ ] Join a Zoom/Teams/Meet call: "X is using your microphone" card appears within ~5 s, top-right, without taking focus
 - [ ] "Not now": no second prompt during the same call
+- [ ] Record from the card: recording starts, the meeting app stays in front (figg does not come forward) and the recording widget appears
 - [ ] Record from the card; leave the call: "stopped using the microphone" card offers Stop
 - [ ] Dictating with FluidVoice / Wispr Flow does not prompt
 
