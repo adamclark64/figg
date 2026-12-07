@@ -5,9 +5,10 @@ import Foundation
 /// Claude Desktop show its own Install dialog, so figg never edits Claude's
 /// config (which Claude rewrites from memory while it runs).
 ///
-/// The command is the absolute path of the figg-mcp beside the running
-/// app, so the extension updates whenever figg does. Moving Figg.app breaks
-/// it; Settings then shows "not connected" and connecting again fixes it.
+/// The command is figg's fixed link to figg-mcp (`MCPLauncher`), which
+/// figg repoints at the running app on every launch, so the extension
+/// follows updates and moves of Figg.app. Settings shows an extension whose
+/// command is gone as "Can't start", and Repair installs it again.
 /// Spec: github.com/modelcontextprotocol/mcpb, MANIFEST.md.
 public enum MCPBundle {
     public static let name = "figg"

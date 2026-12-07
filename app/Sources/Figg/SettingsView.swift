@@ -150,6 +150,9 @@ struct RecordingSettings: View {
             Toggle("Keep audio after transcription", isOn: $settings.config.recording.keepAudio)
             Text("Off by default. When on, audio chunks are kept under ~/Library/Application Support/figg/meetings.")
                 .settingsCaption()
+            Toggle("Use the Mac's microphone with AirPods and other Bluetooth headsets", isOn: $settings.config.recording.preferBuiltInMic)
+            Text("A Bluetooth headset's mic records in a low-quality call mode. With headphones on, the Mac's own mic hears only you, so figg records you from it instead. Not used when the lid is closed or the Mac has no microphone.")
+                .settingsCaption()
             Section("Speech engine") {
                 Picker("Speech engine", selection: $settings.config.transcription.engine) {
                     Text("Parakeet (Nvidia, recommended)").tag("parakeet")
