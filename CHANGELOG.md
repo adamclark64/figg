@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.24.0](https://github.com/adamclark64/figg/compare/v0.23.0...v0.24.0) (2026-12-07)
+
+
+### Features
+
+* **recording:** use the mac's mic when a bluetooth headset is connected ([#168](https://github.com/adamclark64/figg/issues/168)) ([39a32e9](https://github.com/adamclark64/figg/commit/39a32e992ca9f2ececbec96e6df6d805ab808374))
+
+
+### Bug Fixes
+
+* **claude:** keep figg connected when figg.app moves and flag broken figg entries ([#172](https://github.com/adamclark64/figg/issues/172)) ([cead0e4](https://github.com/adamclark64/figg/commit/cead0e4ec4abff1b5a7a1d486aa949eaa54211c4))
+* **detection:** keep the meeting app in front when recording from the prompt ([#176](https://github.com/adamclark64/figg/issues/176)) ([66f3842](https://github.com/adamclark64/figg/commit/66f3842d280dccfb4c0e5da082b44c0bf3242b02)), closes [#169](https://github.com/adamclark64/figg/issues/169)
+* **dictation:** keep quick taps, first words and long dictations ([#175](https://github.com/adamclark64/figg/issues/175)) ([37c71cb](https://github.com/adamclark64/figg/commit/37c71cbccd47a63c6b6173d09607a1a780893fc0))
+
 ## [0.23.0](https://github.com/adamclark64/figg/compare/v0.22.3...v0.23.0) (2026-11-28)
 
 
