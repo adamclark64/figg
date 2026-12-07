@@ -233,10 +233,23 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   (`figg-asr-bench --dictation`): no real voice yet, and a typed line break
   (Shift+Return; a space in terminals and one-line fields) has not been
   tried in any live app.
-  The live preview transcribes only the last 15 s (`DictationPreview`) and
-  dictation's passes go ahead of waiting meeting chunks; both are measured
-  on synthetic speech in the bench, not yet in the app during a real
-  meeting.
+  The live preview transcribes at most the last 20 s in a pass and settles
+  older audio piece by piece so the panel keeps every word
+  (`DictationPreview.settlePoint`); words can be rough at those cuts until
+  the final pass. Dictation's passes go ahead of waiting meeting chunks.
+  The bench measures the older fixed 15 s tail on synthetic speech; neither
+  has been measured in the app during a real meeting.
+  The panel grows with the text (`DictationPanelLayout`, measured in
+  `DictationPill.fit`), and four fixes are reasoned from the code, not yet
+  seen live: key timing from the event's own time, the start sound's mute
+  moving back to a pause when speech begins over it (`DictationCue.startMute`),
+  another key no longer cancelling once words are heard, and an older
+  dictation leaving the panel to a newer one.
+  A stray lowercase letter glued to the front of typed text ("hDo you")
+  was seen in the Claude desktop app; its cause is not known. Typing is now
+  one character per key event (`KeystrokeChunks.unitsPerTypedEvent`) in
+  case the app mishandled events holding 20; if Dictation History shows
+  the letter too, it came from the transcript, not the typing.
   A dictation during a meeting recording is also heard by the meeting's mic
   and lands in its transcript as "Me". fn's own action (emoji, macOS
   dictation) still fires unless the user sets "Press 🌐 key to" to Do

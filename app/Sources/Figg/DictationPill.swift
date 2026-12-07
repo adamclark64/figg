@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import FiggDictation
 import FiggStore
 import SwiftUI
 
@@ -9,7 +11,10 @@ import SwiftUI
 @MainActor
 final class DictationPill {
     private let panel: NSPanel
-    static let size = NSSize(width: 600, height: 190)
+    /// Clear space round the box, for its shadow and the rising pill.
+    static let margin: CGFloat = 20
+    static let size = NSSize(
+        width: DictationPanelLayout.width + 2 * margin, height: DictationPanelLayout.shortest + 2 * margin)
 
     /// Whether the box is open. The view animates every change: a small
     /// pill springs open into the box on show and folds back into it on hide.
@@ -27,7 +32,60 @@ final class DictationPill {
         panel.isOpaque = false
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.contentView = NSHostingView(rootView: DictationPanelView(controller: controller, presence: presence))
+        let hosting = NSHostingView(rootView: DictationPanelView(controller: controller, presence: presence))
+        // The panel is sized here, from the text; the view must not resize it.
+        hosting.sizingOptions = []
+        panel.contentView = hosting
+        // The box follows the words: taller as a dictation gets longer.
+        textWatch = controller.$liveText.combineLatest(controller.$phase).sink { [weak self] now in
+            MainActor.assumeIsolated {
+                self?.fit(DictationPanelView.headline(phase: now.1, liveText: now.0))
+            }
+        }
+    }
+
+    private var textWatch: AnyCancellable?
+    private var fittedText: String?
+    /// The panel height the latest text asks for.
+    private var wantedHeight = DictationPill.size.height
+
+    /// Sizes the box and the panel for `text`. The panel grows first, so
+    /// the box always has room; it shrinks only after the box has.
+    private func fit(_ text: String) {
+        guard text != fittedText else { return }
+        fittedText = text
+        let screen = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        let textHeight = Double(Self.height(of: text))
+        let box = DictationPanelLayout.boxHeight(textHeight: textHeight, screenHeight: Double(screen))
+        let height = CGFloat(box) + 2 * Self.margin
+        wantedHeight = height
+        if height >= panel.frame.height {
+            setHeight(height)
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self, self.wantedHeight == height else { return }
+                self.setHeight(height)
+            }
+        }
+        presence.overflows = DictationPanelLayout.overflows(textHeight: textHeight, boxHeight: box)
+        presence.height = CGFloat(box)
+    }
+
+    /// The bottom edge stays put: a window's origin is its bottom-left corner.
+    private func setHeight(_ height: CGFloat) {
+        guard abs(panel.frame.height - height) > 0.5 else { return }
+        var frame = panel.frame
+        frame.size.height = height
+        panel.setFrame(frame, display: true)
+    }
+
+    /// How tall `text` is in the panel's font and width.
+    private static func height(of text: String) -> CGFloat {
+        let rect = (text as NSString).boundingRect(
+            with: NSSize(width: DictationPanelLayout.textWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: NSFont.systemFont(ofSize: DictationPanelView.headlineSize, weight: .semibold)])
+        return ceil(rect.height) + 2
     }
 
     /// Bumped by every show and hide, so a close that a new show interrupts
@@ -43,7 +101,10 @@ final class DictationPill {
         let alreadyUp = panel.isVisible && !isHiding
         isHiding = false
         guard !alreadyUp else { return }
-        if !panel.isVisible { panel.setFrameOrigin(restingOrigin()) }
+        if !panel.isVisible {
+            setHeight(wantedHeight)
+            panel.setFrameOrigin(restingOrigin())
+        }
         panel.orderFrontRegardless()
         presence.open = true
     }
@@ -75,6 +136,10 @@ final class DictationPill {
 @MainActor
 final class PillPresence: ObservableObject {
     @Published var open = false
+    /// The open box's height, set from the text (`DictationPanelLayout`).
+    @Published var height = CGFloat(DictationPanelLayout.shortest)
+    /// The words are taller than the box: show the newest, fade the oldest.
+    @Published var overflows = false
 }
 
 /// Always dark, like a heads-up display, in figg's night colours.
@@ -94,7 +159,7 @@ enum PanelColors {
 /// Closing, the contents go first, the box folds back into the pill, and
 /// the pill drops away. Reduce Motion keeps only a fade.
 enum PanelMotion {
-    static let openSize = CGSize(width: 560, height: 150)
+    static let openWidth = CGFloat(DictationPanelLayout.width)
     static let openRadius: CGFloat = 26
     static let pillSize = CGSize(width: 128, height: 34)
     /// How far below its place the pill starts, and drops back to. Kept
@@ -121,6 +186,8 @@ enum PanelMotion {
         open ? .spring(response: 0.36, dampingFraction: 0.55).delay(0.24) : .easeIn(duration: 0.08)
     }
     static let fade = Animation.easeInOut(duration: 0.18)
+    /// The box getting taller as the words run on to another line.
+    static let grow = Animation.easeOut(duration: 0.18)
 }
 
 struct DictationPanelView: View {
@@ -136,7 +203,8 @@ struct DictationPanelView: View {
     private var morphOpen: Bool { open || reduceMotion }
 
     var body: some View {
-        let size = morphOpen ? PanelMotion.openSize : PanelMotion.pillSize
+        let openSize = CGSize(width: PanelMotion.openWidth, height: presence.height)
+        let size = morphOpen ? openSize : PanelMotion.pillSize
         let radius = morphOpen ? PanelMotion.openRadius : PanelMotion.pillSize.height / 2
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
@@ -148,8 +216,10 @@ struct DictationPanelView: View {
                 .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
                 .frame(width: size.width, height: size.height)
                 .animation(PanelMotion.box(open: open), value: morphOpen)
+                .animation(PanelMotion.grow, value: presence.height)
             content
-                .frame(width: PanelMotion.openSize.width, height: PanelMotion.openSize.height)
+                .frame(width: openSize.width, height: openSize.height)
+                .animation(PanelMotion.grow, value: presence.height)
                 .opacity(open ? 1 : 0)
                 .blur(radius: open || reduceMotion ? 0 : 6)
                 .offset(y: open || reduceMotion ? 0 : 10)
@@ -158,9 +228,11 @@ struct DictationPanelView: View {
                     shape
                         .frame(width: size.width, height: size.height)
                         .animation(PanelMotion.box(open: open), value: morphOpen)
+                        .animation(PanelMotion.grow, value: presence.height)
                 }
         }
-        .frame(width: PanelMotion.openSize.width, height: PanelMotion.openSize.height, alignment: .bottom)
+        .frame(width: openSize.width, height: openSize.height, alignment: .bottom)
+        .animation(PanelMotion.grow, value: presence.height)
         .overlay(alignment: .topTrailing) {
             gear
                 .scaleEffect(open ? 1 : 0.2)
@@ -172,7 +244,9 @@ struct DictationPanelView: View {
         .animation(reduceMotion ? PanelMotion.fade : PanelMotion.presence(open: open), value: open)
         .offset(y: open || reduceMotion ? 0 : PanelMotion.drop)
         .animation(PanelMotion.lift(open: open), value: open)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Held to the bottom: the panel grows upwards from here.
+        .padding(.bottom, DictationPill.margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .environment(\.colorScheme, .dark)
         .onChange(of: open) { _, isOpen in
             guard isOpen, !reduceMotion else { return }
@@ -182,14 +256,26 @@ struct DictationPanelView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Never cut short with an ellipsis: the box grows with the
+            // words (`DictationPill.fit`). Past its tallest the newest lines
+            // stay and the oldest fade out at the top.
             Text(headline)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: Self.headlineSize, weight: .semibold))
                 .foregroundStyle(isPlaceholder ? PanelColors.muted : PanelColors.ink)
-                .lineLimit(3)
-                .truncationMode(.head)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                // A minimum of zero, or the frame would grow to the text
+                // and push the rest of the box out.
+                .frame(
+                    maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+                    alignment: presence.overflows ? .bottomLeading : .topLeading)
+                .clipped()
+                .mask {
+                    LinearGradient(
+                        colors: [presence.overflows ? Color.clear : Color.black, Color.black],
+                        startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
+                }
                 .animation(.easeOut(duration: 0.15), value: controller.liveText)
-            Spacer(minLength: 6)
+                .padding(.bottom, 6)
             // The hint sits on its own line, so a long one never runs into
             // the wave.
             Text(status)
@@ -220,9 +306,15 @@ struct DictationPanelView: View {
         return controller.liveText.isEmpty
     }
 
-    private var headline: String {
-        if !controller.liveText.isEmpty { return controller.liveText }
-        switch controller.phase {
+    /// The size of the words (semibold), shared with the measuring in `DictationPill`.
+    static let headlineSize: CGFloat = 17
+
+    private var headline: String { Self.headline(phase: controller.phase, liveText: controller.liveText) }
+
+    /// The big text: the words heard, or what figg is doing.
+    static func headline(phase: DictationController.Phase, liveText: String) -> String {
+        if !liveText.isEmpty { return liveText }
+        switch phase {
         case .listening: return "Listening…"
         case .transcribing: return "Transcribing…"
         case .note(let text): return text

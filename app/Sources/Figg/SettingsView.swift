@@ -150,28 +150,40 @@ struct RecordingSettings: View {
             Toggle("Keep audio after transcription", isOn: $settings.config.recording.keepAudio)
             Text("Off by default. When on, audio chunks are kept under ~/Library/Application Support/figg/meetings.")
                 .settingsCaption()
-            Picker("Speech engine", selection: $settings.config.transcription.engine) {
-                Text("Parakeet (Nvidia, recommended)").tag("parakeet")
-                Text("Whisper").tag("whisper")
-            }
-            Toggle("Tell different speakers apart (Me, Guest 1, Them 2...)", isOn: $settings.config.transcription.separateSpeakers)
-            TextField("Whisper model", text: $settings.config.transcription.model)
-                .disabled(settings.config.transcription.engine != "whisper")
-            TextField("Language", text: $settings.config.transcription.language)
-            Text("Engine and model changes take effect after restarting figg. Language applies to Whisper (empty = detect); Parakeet detects it. Smaller models (e.g. `small.en`) are faster on older Macs.")
-                .settingsCaption()
-            Text("Use headphones: on laptop speakers your mic also hears the other side, so some of their speech can show up as \"Me\".")
-                .settingsCaption()
             Toggle("Use the Mac's microphone with AirPods and other Bluetooth headsets", isOn: $settings.config.recording.preferBuiltInMic)
             Text("A Bluetooth headset's mic records in a low-quality call mode. With headphones on, the Mac's own mic hears only you, so figg records you from it instead. Not used when the lid is closed or the Mac has no microphone.")
                 .settingsCaption()
-            Toggle("Name speakers from the meeting app", isOn: $settings.config.transcription.meetingAppNames)
-            MeetingAppNamesStatus(enabled: settings.config.transcription.meetingAppNames || settings.config.transcription.skipMicWhenMuted)
-            Toggle("Skip my mic while I'm muted in the meeting app", isOn: $settings.config.transcription.skipMicWhenMuted)
-            Text("While the meeting app shows you muted, figg leaves what your mic hears out of the transcript, so people talking in the room with you are not written down. It reads the mute state with the same Accessibility permission; nothing leaves this Mac.")
-                .settingsCaption()
-            MeetingAppsPicker(apps: $settings.config.transcription.meetingApps)
-                .disabled(!settings.config.transcription.meetingAppNames && !settings.config.transcription.skipMicWhenMuted)
+            Section("Speech engine") {
+                Picker("Speech engine", selection: $settings.config.transcription.engine) {
+                    Text("Parakeet (Nvidia, recommended)").tag("parakeet")
+                    Text("Whisper").tag("whisper")
+                }
+                // Parakeet has no model or language to choose.
+                if settings.config.transcription.engine == "whisper" {
+                    TextField("Whisper model", text: $settings.config.transcription.model)
+                    TextField("Language", text: $settings.config.transcription.language)
+                    Text("Language is a code like `en`, or empty to detect it. Smaller models (e.g. `small.en`) are faster on older Macs.")
+                        .settingsCaption()
+                }
+                Text("A change of engine or model takes effect after restarting figg.")
+                    .settingsCaption()
+            }
+            Section("Speakers") {
+                Toggle("Tell different speakers apart (Me, Guest 1, Them 2...)", isOn: $settings.config.transcription.separateSpeakers)
+                Text("Sorts each side of the call by voice. Use headphones: on laptop speakers your mic also hears the other side, so some of their speech can show up as \"Me\".")
+                    .settingsCaption()
+                Toggle("Name speakers from the meeting app", isOn: $settings.config.transcription.meetingAppNames)
+                MeetingAppNamesStatus(
+                    enabled: settings.config.transcription.meetingAppNames || settings.config.transcription.skipMicWhenMuted,
+                    separating: settings.config.transcription.separateSpeakers)
+                Toggle("Skip my mic while I'm muted in the meeting app", isOn: $settings.config.transcription.skipMicWhenMuted)
+                Text("While the meeting app shows you muted, figg leaves what your mic hears out of the transcript, so people talking in the room with you are not written down. It reads the mute state with the same Accessibility permission; nothing leaves this Mac.")
+                    .settingsCaption()
+                MeetingAppsPicker(apps: $settings.config.transcription.meetingApps)
+                    .disabled(!settings.config.transcription.meetingAppNames && !settings.config.transcription.skipMicWhenMuted)
+                Text("The apps the two options above may read.")
+                    .settingsCaption()
+            }
             Section("Updates") {
                 Toggle("Check for updates automatically", isOn: $settings.config.updates.autoCheck)
                 HStack {
@@ -235,7 +247,7 @@ struct DictationSettings: View {
                     }
                 }
                 .disabled(!settings.config.dictation.sounds)
-                Text("Picking a sound plays it. The cancel sound plays a little quieter. They are never picked up as your speech or as call audio: the mic is silenced while the start sound plays, so a quick one (marked) loses none of what you say.")
+                Text("Picking a sound plays it. The cancel sound plays a little quieter. They are never picked up as your speech or as call audio: the mic is silenced while the start sound plays, unless you are already talking over it, so a quick one (marked) loses none of what you say.")
                     .settingsCaption()
             }
             Section("Type the last dictation again") {
@@ -344,12 +356,18 @@ private struct MeetingAppsPicker: View {
 /// Whether figg can read the meeting app's window, with a way to allow it.
 private struct MeetingAppNamesStatus: View {
     let enabled: Bool
+    /// "Tell different speakers apart" is on.
+    var separating = true
     @State private var granted = AccessibilityAccess.isGranted
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("figg reads who is on the call and who the meeting app shows as talking, and uses their names instead of \"Them 1\", \"Them 2\". Zoom works best in Speaker view, Google Meet with captions on; Teams shows no talking cue, so its names are matched from who is unmuted. It needs Accessibility permission to read only the meeting's window (in a browser, only the Meet tab); only names are read, on this Mac.")
                 .settingsCaption()
+            if !separating {
+                Text("With \"Tell different speakers apart\" off, the call is one voice to figg, so a name can only be put on a line when one person was shown talking.")
+                    .settingsCaption()
+            }
             if enabled {
                 HStack {
                     Text(granted ? "Accessibility: allowed" : "Accessibility: not allowed yet")

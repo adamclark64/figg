@@ -94,7 +94,7 @@ public enum TextInserter {
     private static let returnKeyCode: CGKeyCode = 36
 
     private static func typeLine(_ text: String, _ source: CGEventSource?) {
-        for piece in KeystrokeChunks.split(text) {
+        for piece in KeystrokeChunks.split(text, maxUTF16: KeystrokeChunks.unitsPerTypedEvent) {
             let units = Array(piece.utf16)
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
@@ -105,7 +105,7 @@ public enum TextInserter {
                 event.post(tap: .cghidEventTap)
             }
             // Some apps drop events that arrive faster than they read them.
-            usleep(2_000)
+            usleep(1_000)
         }
     }
 
