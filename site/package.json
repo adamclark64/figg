@@ -7,6 +7,6 @@
     "dev": "node build.mjs --serve"
   },
   "dependencies": {
-    "marked": "^18.2.0"
+    "marked": "^18.3.0"
   }
 }
