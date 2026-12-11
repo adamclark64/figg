@@ -250,6 +250,12 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   one character per key event (`KeystrokeChunks.unitsPerTypedEvent`) in
   case the app mishandled events holding 20; if Dictation History shows
   the letter too, it came from the transcript, not the typing.
+  In Slack a typed space once became ". " and a later space went missing
+  ("Engineering. absolutelyslayed.", issue 177): macOS's "Add period with
+  double-space" read the app's text before it had caught up. A space now
+  goes in the same key event as the character before it
+  (`KeystrokeChunks.typedEvents`); that is reasoned from the screenshots,
+  not yet seen live.
   A dictation during a meeting recording is also heard by the meeting's mic
   and lands in its transcript as "Me". fn's own action (emoji, macOS
   dictation) still fires unless the user sets "Press 🌐 key to" to Do
