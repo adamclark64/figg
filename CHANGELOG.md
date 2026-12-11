@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/adamclark64/figg/compare/v0.24.0...v0.24.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **dictation:** stop slack turning a typed space into a period ([#178](https://github.com/adamclark64/figg/issues/178)) ([41e4768](https://github.com/adamclark64/figg/commit/41e47686b7b990f95b2a96d62db5a0a132dc56b8)), closes [#177](https://github.com/adamclark64/figg/issues/177)
+
 ## [0.24.0](https://github.com/adamclark64/figg/compare/v0.23.0...v0.24.0) (2026-12-07)
 
 
