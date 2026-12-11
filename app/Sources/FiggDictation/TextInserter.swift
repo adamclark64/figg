@@ -94,7 +94,7 @@ public enum TextInserter {
     private static let returnKeyCode: CGKeyCode = 36
 
     private static func typeLine(_ text: String, _ source: CGEventSource?) {
-        for piece in KeystrokeChunks.split(text, maxUTF16: KeystrokeChunks.unitsPerTypedEvent) {
+        for piece in KeystrokeChunks.typedEvents(text) {
             let units = Array(piece.utf16)
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }

@@ -115,6 +115,33 @@ public enum KeystrokeChunks {
     /// millisecond each) but is what every app is built to receive.
     public static let unitsPerTypedEvent = 1
 
+    /// The pieces to type, one key event each: one character per event,
+    /// except that a space rides in the same event as the character before
+    /// it ("y ").
+    ///
+    /// A space typed on its own can become ". " in apps that update their
+    /// text asynchronously (Slack and other Electron apps). Typed a
+    /// millisecond apart, macOS still sees the text as it was at the last
+    /// space, takes the new space for a second one, and with "Add period
+    /// with double-space" on replaces the earlier space with ". " and drops
+    /// the new one: "Engineering. absolutelyslayed." for "Engineering
+    /// absolutely slayed." No lone space, no double space to see.
+    /// A space with nothing before it in the text (the gap figg adds before
+    /// a second dictation) is still typed alone: nothing has been typed yet,
+    /// so the app is not behind.
+    public static func typedEvents(_ text: String) -> [String] {
+        var out: [String] = []
+        out.reserveCapacity(text.count)
+        for ch in text {
+            if ch == " ", let last = out.last, last.last != " ", last.utf16.count + 1 <= 20 {
+                out[out.count - 1].append(ch)
+            } else {
+                out.append(String(ch))
+            }
+        }
+        return out
+    }
+
     public static func split(_ text: String, maxUTF16: Int = 20) -> [String] {
         var out: [String] = []
         var current = ""

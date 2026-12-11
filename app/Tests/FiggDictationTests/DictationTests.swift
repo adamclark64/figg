@@ -419,6 +419,19 @@ import Testing
         let pieces = KeystrokeChunks.split("Do you 👍🏽 é?", maxUTF16: KeystrokeChunks.unitsPerTypedEvent)
         #expect(pieces == ["D", "o", " ", "y", "o", "u", " ", "👍🏽", " ", "é", "?"])
     }
+
+    /// A lone space typed into Slack can turn into ". " (issue 177): each
+    /// space goes in the same event as the character before it.
+    @Test func aSpaceRidesWithTheCharacterBeforeIt() {
+        #expect(KeystrokeChunks.typedEvents("Do you 👍🏽 é?") == ["D", "o ", "y", "o", "u ", "👍🏽 ", "é", "?"])
+        #expect(KeystrokeChunks.typedEvents("Engineering. Absolutely slayed.").joined() == "Engineering. Absolutely slayed.")
+        #expect(!KeystrokeChunks.typedEvents("Those are the only things.").contains(" "))
+    }
+
+    /// The gap before a second dictation has nothing before it to ride on.
+    @Test func aLeadingSpaceIsTypedAlone() {
+        #expect(KeystrokeChunks.typedEvents(" ok") == [" ", "o", "k"])
+    }
 }
 
 @Suite struct DictationPanelLayoutTests {
