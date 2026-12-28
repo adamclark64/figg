@@ -27,25 +27,14 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # Same script the release runs, but ad-hoc signed. An Intel Mac does not
-      # list itself as an arm64 destination, so cross-build for any Mac.
-      - name: Build Figg.app for arm64
+      # The release's own script, as "figg dev" and ad-hoc signed.
+      - name: Build
         env:
           FIGG_VERSION: 0.25.0
-          FIGG_BUNDLE_ID: dev.adamclark.figg
-        run: |
-          sed -i '' "s|-destination 'platform=macOS,arch=arm64'|-destination 'generic/platform=macOS' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO|" scripts/bundle.sh
-          grep -n 'destination' scripts/bundle.sh
-          scripts/bundle.sh
+        run: scripts/bundle.sh && ditto -c -k --keepParent build/Figg.app build/figg-dev-intel.zip
 
-      - name: Check it is an arm64 app
-        run: |
-          lipo -archs build/Figg.app/Contents/MacOS/Figg
-          lipo -archs build/Figg.app/Contents/MacOS/figg-mcp
-          ls build/Figg.app/Contents/Resources
-          [[ "$(lipo -archs build/Figg.app/Contents/MacOS/Figg)" == arm64 ]]
-
-      - name: Package a DMG
-        env:
-          FIGG_VERSION: 0.25.0
-        run: scripts/dmg.sh && ls -l build/*.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: figg-dev-intel
+          path: app/build/figg-dev-intel.zip
+          retention-days: 14

@@ -44,7 +44,10 @@ jobs:
   dmg:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    runs-on: macos-26
+    # Intel, though the app is arm64: bundle.sh cross-builds it. GitHub's arm64
+    # Macs were so short in December 2026 that this job was cancelled again
+    # and again before it got one, holding up 0.25.0. The build takes longer.
+    runs-on: macos-26-intel
     permissions:
       contents: write
     defaults:
