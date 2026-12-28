@@ -1,0 +1,3 @@
+# False positives, one exact finding each (commit:file:rule:line).
+# An invented string in a test, never a real key; reworded in a later commit.
+077855bd00b5a291af1bd820ee63f4c602843365:app/Tests/FiggExportTests/SecretStoreTests.swift:generic-api-key:79

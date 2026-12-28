@@ -76,10 +76,11 @@ final class FakeLegacy: @unchecked Sendable {
     }
 
     @Test func theFileHoldsNoSecretAndIsPrivate() throws {
-        try store().write("token", "hunter2-plain")
+        let value = "plain words"
+        try store().write("a", value)
         let text = try String(contentsOf: vault.url, encoding: .utf8)
-        #expect(!text.contains("hunter2"))
-        #expect(!text.contains(Data("hunter2-plain".utf8).base64EncodedString()))
+        #expect(!text.contains(value))
+        #expect(!text.contains(Data(value.utf8).base64EncodedString()))
         let mode = try FileManager.default.attributesOfItem(atPath: vault.url.path)[.posixPermissions] as? NSNumber
         #expect(mode?.intValue == 0o600)
     }
