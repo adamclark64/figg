@@ -49,8 +49,8 @@ aws bedrock list-inference-profiles --profile <name> --region us-east-1 --query 
 
 Bedrock is the default, but figg can use any OpenAI-compatible chat API. To
 run on OpenRouter's free models: create a key at openrouter.ai/keys, then in
-Settings > AI pick **OpenRouter** and paste the key (it is stored in the
-Keychain). The default model, `openrouter/free`, lets OpenRouter pick a free
+Settings > AI pick **OpenRouter** and paste the key (it is stored
+encrypted and unlocked with Touch ID). The default model, `openrouter/free`, lets OpenRouter pick a free
 model; any ID from openrouter.ai/models works, and free ones end in `:free`.
 
 Free models may log or train on the text they are sent (your notes,
@@ -92,8 +92,8 @@ llm:
 ```
 
 Your Atlassian email and API token are not in this file; they go in Settings >
-Sharing and are stored in the Keychain. Model provider API keys are the same:
-typed in Settings > AI, kept in the Keychain.
+Sharing and are stored encrypted, unlocked with Touch ID. Model provider API
+keys are the same: typed in Settings > AI, kept in the same encrypted file.
 
 ## Check Bedrock access
 
@@ -171,8 +171,13 @@ like anything you paste into a chat. See [docs/use-with-claude.md](docs/use-with
 
 `~/.config/figg/config.yaml` holds settings. `~/Library/Application Support/figg/` holds `figg.sqlite` (meetings, notes,
 transcripts), `meetings/<id>/pending/` (audio not yet transcribed) and
-`models/` (speech model). The Atlassian email and API token are in the
-Keychain under `dev.adamclark.figg`.
+`models/` (speech model). The Atlassian email, API token and model provider
+API keys are in `secrets.vault`, encrypted with a key that never leaves your
+Mac's Secure Enclave. figg asks for Touch ID (or your login password on a Mac
+without it) once per launch, the first time it needs one of them. The file only
+opens on the Mac that made it, so on a new Mac you enter the keys again. On a
+Mac where that is not possible, they stay in the Keychain under
+`dev.adamclark.figg`.
 
 ## License
 

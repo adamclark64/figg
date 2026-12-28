@@ -161,6 +161,16 @@ macOS permissions, or Bedrock.
 - [ ] Signed in to GitHub with an account that is not a collaborator on the repo, the link opens the form (not a "not found" page), and the submitted issue carries the `user-report`, `macos` and type labels
 - [ ] Quit and reopen figg after a report with screenshots: the `figg-report-…` folder is gone from the temporary folder (`echo $TMPDIR`)
 
+## Saved keys (Touch ID)
+- [ ] Update from a version that kept keys in the Keychain, with an Atlassian login and an API key saved: macOS asks for each Keychain item one last time, then figg asks for Touch ID once. Settings shows the same values, and Keychain Access has no `dev.adamclark.figg` items left
+- [ ] Deny one of those Keychain prompts: nothing is lost, and figg asks again at the next launch
+- [ ] Quit and reopen: no prompt at launch. The first Enhance on an API-key provider asks for Touch ID once; titles, chat and Confluence after it do not ask
+- [ ] With Bedrock as the provider and nothing shared to Atlassian, figg never asks
+- [ ] Cancel the prompt: the request fails with "Your saved keys are locked", and trying again asks again
+- [ ] Settings > AI with locked keys: the key field is disabled and Unlock saved keys fills it in
+- [ ] Install the next version from inside the app: one Touch ID prompt, no password prompts, same keys
+- [ ] Remove saved keys… (while locked) empties the fields, and a new key can be typed and survives a relaunch
+
 ## Loading states
 - [ ] By default every loader below is the fig newton, and a default config.yaml has no `loader` line
 - [ ] Add `loader: fig` under `appearance:` in config.yaml and switch back to figg: every loader is the low-poly fig turning on the spot, the same colours each time; change a setting in the app and the `loader` line is still in the file. Take the line out again for the items below

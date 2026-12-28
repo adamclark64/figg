@@ -17,7 +17,7 @@ what to click and wait for them.
 1. **Never handle an API key.** Do not ask the human to paste a key into the
    chat. Do not write one into `config.yaml`, a shell command, an environment
    variable, a log or a reply. The human types it into figg > Settings > AI,
-   and figg stores it in the macOS Keychain. If a key does land in the chat,
+   and figg stores it encrypted on the Mac. If a key does land in the chat,
    do not repeat it, and tell the human to revoke it and create a new one.
 2. **Never print credentials.** Do not run `security find-generic-password`
    with `-w` or `-g`, and do not run `aws configure export-credentials`. Both
@@ -379,11 +379,11 @@ grep -n '^  provider:' ~/.config/figg/config.yaml
 
 It prints `provider: "openrouter"`.
 
-**Check:** the key is in the Keychain. This prints `key stored` and never
-the key itself. Do not add `-w` or `-g`.
+**Check:** the key is stored. The file is encrypted and lists only the names
+of the keys it holds, so this prints `key stored` and never the key itself.
 
 ```bash
-security find-generic-password -s dev.adamclark.figg -a llmKey.openrouter > /dev/null 2>&1 && echo "key stored"
+grep -q '"llmKey.openrouter"' ~/Library/Application\ Support/figg/secrets.vault && echo "key stored"
 ```
 
 **Check:** the key is not in the config file. OpenRouter keys start with
@@ -419,7 +419,7 @@ llm:
 ```
 
 - `id` is a short name you choose. It selects the entry and names its
-  Keychain item, so do not change it later.
+  stored key, so do not change it later.
 - `kind` is `"openai"` for any OpenAI-compatible chat API. (`"bedrock"` is
   only for the built-in AWS entry.)
 - `base_url` is the API root, the part before `/chat/completions`.
@@ -452,7 +452,7 @@ alone. Fix the indentation and run `open <app>` again.
 **Check:** the key is stored (replace `groq` with your `id`).
 
 ```bash
-security find-generic-password -s dev.adamclark.figg -a llmKey.groq > /dev/null 2>&1 && echo "key stored"
+grep -q '"llmKey.groq"' ~/Library/Application\ Support/figg/secrets.vault && echo "key stored"
 ```
 
 ## 6. Smoke test
@@ -532,7 +532,7 @@ When both checks pass, figg is set up. Tell the human:
 | Meetings, notes, transcripts | `~/Library/Application Support/figg/figg.sqlite` |
 | Audio not yet transcribed | `~/Library/Application Support/figg/meetings/<id>/pending/` |
 | Speech model (Parakeet) | `~/Library/Application Support/FluidAudio/Models/` |
-| API keys and Atlassian login | macOS Keychain, service `dev.adamclark.figg` |
+| API keys and Atlassian login | `~/Library/Application Support/figg/secrets.vault`, encrypted and unlocked with Touch ID (the macOS Keychain, service `dev.adamclark.figg`, where that is not possible) |
 | Probe report | `/tmp/figg-probe.txt` |
 
 More detail for a person: [README.md](../README.md). The full manual test

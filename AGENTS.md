@@ -46,9 +46,10 @@ from anywhere.
 1. **Audio never leaves the Mac.** Never send audio or audio-derived
    features to any network service. Only text goes to the model provider
    (Bedrock by default).
-2. **No secrets on disk or in logs.** AWS creds come from the CLI at runtime
-   and stay in memory. Atlassian email/token and model provider API keys
-   live in the Keychain (`FiggExport/Keychain.swift`). Never log request
+2. **No readable secrets on disk or in logs.** AWS creds come from the CLI at
+   runtime and stay in memory. Atlassian email/token and model provider API
+   keys go through `FiggExport/SecretStore.swift` only: a file encrypted to a
+   Secure Enclave key that needs Touch ID, or the Keychain where that fails. Never log request
    headers or bodies.
 3. **No sampling params to Claude.** Do not add `temperature`, `top_p` or
    `top_k` to `BedrockProvider.body`; current Claude models reject them.
@@ -180,6 +181,7 @@ final PR into `main` (approval 2). How to drive it: `docs/factory.md`.
 | Note templates, quick actions | `app/Sources/FiggNotes/Templates.swift`, `QuickActions.swift` |
 | macOS permissions (Settings > Permissions, Fix, signer change) | `app/Sources/FiggPermissions/`, `app/Sources/Figg/PermissionsView.swift` (the only place figg asks) |
 | Startup stages, stall watchdog, launch timeouts | `app/Sources/FiggStartup/`, `AppModel.finishLaunch`, `FiggApp.init` |
+| Saved keys, Touch ID unlock | `app/Sources/FiggExport/SecretStore.swift` (which store, the move out of the Keychain), `SecretVault.swift` (file and encryption), `EnclaveVaultKeys.swift`; `AppSettings.unlockSecrets` (when figg asks) |
 | Settings / config.yaml | `app/Sources/FiggConfig/FiggConfig.swift`, `app/Sources/Figg/AppSettings.swift` |
 | In-app updates | `app/Sources/FiggUpdate/` (`UpdateVerifier` holds the release public keys; `ReleaseNotes.swift` picks, cuts and formats the notes), `app/Sources/Figg/UpdateManager.swift`, `app/Sources/Figg/ReleaseNotesView.swift` (the banner's "What's new" sheet), `app/scripts/publish-dmg-blob.mjs`, `app/scripts/changelog-notes.mjs` (the notes in `latest.json`), `docs/release-signing.md` |
 | Bug reporter | `app/Sources/FiggFeedback/`, `app/Sources/Figg/BugReportView.swift`, `api/api/v1/bug-report.ts` |
@@ -322,6 +324,13 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   draws the window before the slow steps, warns when one hangs, and bug
   reports carry how far startup got (`startup-stage.txt` in the data
   folder). The database open still runs on the main thread.
+- Saved keys unlock with Touch ID through a Secure Enclave key kept outside
+  the Keychain (`EnclaveVaultKeys`), because macOS asks for the login
+  password per Keychain item after every update of an app with no Apple team
+  ID. The vault logic has unit tests with software keys. The real prompt,
+  the one-time move out of the Keychain and unlocking after an update have
+  not been tried on a Mac yet. A Developer ID would make the Keychain work
+  without prompts.
 - No Developer ID yet, so no notarized `.dmg` (releases are signed with a
   self-signed certificate; `docs/release-signing.md`).
 - Updates are signed by the release job and the app refuses any other DMG
