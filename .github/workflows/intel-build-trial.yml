@@ -1,0 +1,51 @@
+# Trial: can GitHub's Intel Macs build the arm64 app when no arm64 runner is
+# free? Uses no secrets and publishes nothing. Removed before any merge.
+name: intel build trial
+
+on:
+  push:
+    branches: [claude/elegant-dijkstra-3b3qvb]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Machine
+        run: |
+          uname -m
+          xcodebuild -version
+          swift --version
+
+      # Same script the release runs, but ad-hoc signed. An Intel Mac does not
+      # list itself as an arm64 destination, so cross-build for any Mac.
+      - name: Build Figg.app for arm64
+        env:
+          FIGG_VERSION: 0.25.0
+          FIGG_BUNDLE_ID: dev.adamclark.figg
+        run: |
+          sed -i '' "s|-destination 'platform=macOS,arch=arm64'|-destination 'generic/platform=macOS' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO|" scripts/bundle.sh
+          grep -n 'destination' scripts/bundle.sh
+          scripts/bundle.sh
+
+      - name: Check it is an arm64 app
+        run: |
+          lipo -archs build/Figg.app/Contents/MacOS/Figg
+          lipo -archs build/Figg.app/Contents/MacOS/figg-mcp
+          ls build/Figg.app/Contents/Resources
+          [[ "$(lipo -archs build/Figg.app/Contents/MacOS/Figg)" == arm64 ]]
+
+      - name: Package a DMG
+        env:
+          FIGG_VERSION: 0.25.0
+        run: scripts/dmg.sh && ls -l build/*.dmg
