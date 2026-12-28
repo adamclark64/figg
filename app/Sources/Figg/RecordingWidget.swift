@@ -433,7 +433,7 @@ struct WidgetPill: View {
                 VStack(spacing: M.buttonGap) {
                     control(state.paused ? "play.fill" : "pause.fill",
                             state.paused ? "Resume recording" : "Pause recording", theme.ink, theme, action: onPause)
-                    control("stop.fill", "Stop recording", theme.record, theme, action: onStop)
+                    control("stop.fill", "Stop recording (⌃⌥⌘R)", theme.record, theme, action: onStop)
                     control("eye.slash", "Hide for this meeting", theme.inkMuted, theme, action: onHide)
                 }
                 .padding(.top, M.controlsGap)

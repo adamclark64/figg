@@ -33,7 +33,7 @@ struct MenuBarView: View {
                 }
                 .keyboardShortcut(.defaultAction)
             }
-            Text("⌃⌥⌘R from any app").font(.caption).foregroundStyle(.secondary)
+            Text(model.isRecording ? "⌃⌥⌘R stops from any app" : "⌃⌥⌘R starts from any app").font(.caption).foregroundStyle(.secondary)
             Divider()
             Button("Open figg") { dismiss { open() } }
             Button("Settings…") { dismiss { SettingsWindow.open() } }

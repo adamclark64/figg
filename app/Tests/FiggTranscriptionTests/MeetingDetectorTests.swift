@@ -48,7 +48,7 @@ import Testing
         _ = d.update(apps: ["us.zoom.xos"], isRecording: true, now: at(0))
         _ = d.update(apps: ["us.zoom.xos"], isRecording: true, now: at(30))
         #expect(d.update(apps: [], isRecording: true, now: at(35)) == nil)
-        #expect(d.update(apps: [], isRecording: true, now: at(40)) == .ended(app: "us.zoom.xos"))
+        #expect(d.update(apps: [], isRecording: true, now: at(40)) == .ended(app: "us.zoom.xos", canAutoStop: false))
         #expect(d.update(apps: [], isRecording: true, now: at(50)) == nil)  // once
     }
 
@@ -81,7 +81,7 @@ import Testing
         #expect(d.update(apps: [], isRecording: true, now: at(125)) == nil)
         #expect(d.update(apps: ["us.zoom.xos"], isRecording: true, now: at(128)) == nil)
         #expect(d.update(apps: [], isRecording: true, now: at(135)) == nil)
-        #expect(d.update(apps: [], isRecording: true, now: at(138)) == .ended(app: "us.zoom.xos"))
+        #expect(d.update(apps: [], isRecording: true, now: at(138)) == .ended(app: "us.zoom.xos", canAutoStop: false))
     }
 
     @Test func noNewMeetingOfferedWhilePaused() {
@@ -89,5 +89,54 @@ import Testing
         _ = d.update(apps: ["us.zoom.xos"], isRecording: true, now: at(0))
         #expect(d.update(apps: ["us.zoom.xos", "com.microsoft.teams2"], isRecording: true, isPaused: true, now: at(1)) == nil)
         #expect(d.update(apps: ["us.zoom.xos", "com.microsoft.teams2"], isRecording: true, isPaused: true, now: at(30)) == nil)
+    }
+}
+
+@Suite struct MeetingDetectorAutoStopTests {
+    let zoom = "us.zoom.xos"
+    let t0 = Date(timeIntervalSince1970: 1_000)
+    func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+
+    @Test func aRealCallCanStopByItself() {
+        var d = MeetingDetector(endDelay: 10, autoStopAfter: 60)
+        _ = d.update(apps: [zoom], isRecording: true, now: at(0))
+        _ = d.update(apps: [], isRecording: true, now: at(30))  // a short drop does not break the call
+        _ = d.update(apps: [zoom], isRecording: true, now: at(35))
+        _ = d.update(apps: [zoom], isRecording: true, now: at(60))
+        #expect(d.update(apps: [], isRecording: true, now: at(70)) == .ended(app: zoom, canAutoStop: true))
+    }
+
+    /// Two voice messages during a meeting in a room, minutes apart.
+    @Test func briefMicUseOnlyOffers() {
+        var d = MeetingDetector(endDelay: 10, autoStopAfter: 60)
+        _ = d.update(apps: ["chat"], isRecording: true, now: at(0))
+        #expect(d.update(apps: [], isRecording: true, now: at(10)) == .ended(app: "chat", canAutoStop: false))
+        #expect(d.update(apps: ["chat"], isRecording: true, now: at(300)) == .returned(app: "chat"))
+        #expect(d.update(apps: [], isRecording: true, now: at(310)) == .ended(app: "chat", canAutoStop: false))
+    }
+
+    @Test func anotherAppOnTheMicOnlyOffers() {
+        var d = MeetingDetector(endDelay: 10, autoStopAfter: 60)
+        _ = d.update(apps: [zoom], isRecording: true, now: at(0))
+        _ = d.update(apps: [zoom, "other"], isRecording: true, now: at(90))
+        #expect(d.update(apps: ["other"], isRecording: true, now: at(100)) == .ended(app: zoom, canAutoStop: false))
+    }
+
+    @Test func resumingWithoutTheAppOnlyOffers() {
+        var d = MeetingDetector(endDelay: 10, autoStopAfter: 60)
+        _ = d.update(apps: [zoom], isRecording: true, now: at(0))
+        _ = d.update(apps: [zoom], isRecording: true, now: at(600))
+        _ = d.update(apps: [], isRecording: true, isPaused: true, now: at(610))
+        #expect(d.update(apps: [], isRecording: true, now: at(620)) == .ended(app: zoom, canAutoStop: false))
+    }
+
+    @Test func rejoiningIsReportedOnceAndCanEndAgain() {
+        var d = MeetingDetector(endDelay: 10, autoStopAfter: 60)
+        _ = d.update(apps: [zoom], isRecording: true, now: at(0))
+        _ = d.update(apps: [zoom], isRecording: true, now: at(100))
+        #expect(d.update(apps: [], isRecording: true, now: at(110)) == .ended(app: zoom, canAutoStop: true))
+        #expect(d.update(apps: [zoom], isRecording: true, now: at(115)) == .returned(app: zoom))
+        #expect(d.update(apps: [zoom], isRecording: true, now: at(200)) == nil)
+        #expect(d.update(apps: [], isRecording: true, now: at(210)) == .ended(app: zoom, canAutoStop: true))
     }
 }
