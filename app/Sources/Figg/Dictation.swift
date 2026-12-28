@@ -56,7 +56,14 @@ final class DictationController: ObservableObject {
     private var capturing = false
     /// Key events are ignored until then: while and just after figg types.
     private var ignoreKeysUntil = Date.distantPast
-    private static let ownPID = Int64(ProcessInfo.processInfo.processIdentifier)
+    /// Keeps Return from reaching the app before the text has.
+    private let keyHold = KeyHold()
+    /// Longest Return waits for a transcription. Past this something is
+    /// stuck, and a key that does nothing is worse than a split message.
+    private static let longestHold = Duration.seconds(20)
+    /// Between the last typed character and a waiting key: web-view apps
+    /// update their text a moment after the key event.
+    private static let settle = Duration.milliseconds(60)
     /// Bumped by Esc, so a transcription already running does not type.
     private var generation = 0
     /// Bumped by every start. A dictation still being transcribed when the
@@ -130,7 +137,7 @@ final class DictationController: ObservableObject {
     private func handle(_ event: NSEvent) {
         // The keystrokes figg types, and anything macOS sends while it types
         // (it can re-send a still-held modifier), are not the user's.
-        if let cg = event.cgEvent, cg.getIntegerValueField(.eventSourceUnixProcessID) == Self.ownPID { return }
+        if let cg = event.cgEvent, KeyHold.isOwn(cg) { return }
         if Date() < ignoreKeysUntil { return }
         let result: HoldToTalk.Event?
         // Once words are in, another key no longer means "this was a
@@ -259,6 +266,7 @@ final class DictationController: ObservableObject {
         capturing = false
         handsFree = false
         generation += 1
+        keyHold.cancelAll()
         play(.cancel)
         show(.idle)
     }
@@ -268,6 +276,7 @@ final class DictationController: ObservableObject {
     private func dismiss() {
         guard phase != .idle else { return }
         generation += 1
+        keyHold.cancelAll()
         show(.idle)
     }
 
@@ -276,6 +285,9 @@ final class DictationController: ObservableObject {
             if phase == .listening { show(.idle) }
             return
         }
+        // First, so a Return pressed right after the key is caught.
+        let held = keyHold.begin()
+        let stoppedIn = NSWorkspace.shared.frontmostApplication?.processIdentifier
         liveTask?.cancel()
         let raw = capture.stop()
         let samples = heard(raw)
@@ -292,6 +304,7 @@ final class DictationController: ObservableObject {
         // Under half a second of audio, or silence: nothing was said.
         guard samples.count > 8_000, !SilenceGate.isSilent(samples) else {
             NSLog("figg dictation: dropped %.2f s as too short or silent", Double(samples.count) / 16_000)
+            keyHold.finish(held, textWentIn: false)
             play(.cancel)
             show(.idle)
             return
@@ -300,16 +313,28 @@ final class DictationController: ObservableObject {
         show(.transcribing)
         let run = generation
         let mine = session
-        Task { await finish(samples, run: run, session: mine) }
+        Task {
+            let typed = await finish(samples, run: run, session: mine)
+            if typed { try? await Task.sleep(for: Self.settle) }
+            // Return was meant for the app it was pressed in, not one the
+            // user has moved to since.
+            let sameApp = NSWorkspace.shared.frontmostApplication?.processIdentifier == stoppedIn
+            keyHold.finish(held, textWentIn: typed && sameApp)
+        }
+        Task {
+            try? await Task.sleep(for: Self.longestHold)
+            keyHold.finish(held, textWentIn: false)
+        }
     }
 
     /// Transcribes and types one dictation. `session` is the dictation's
     /// own number: once a newer one has started the panel is the newer
-    /// one's, so this one only types and saves.
-    private func finish(_ samples: [Float], run: Int, session: Int) async {
+    /// one's, so this one only types and saves. Returns whether the text
+    /// went into the app.
+    private func finish(_ samples: [Float], run: Int, session: Int) async -> Bool {
         guard await transcriber.isDownloaded() else {
             if session == self.session { show(.note("Download the speech model in figg first")) }
-            return
+            return false
         }
         let segments: [TranscriptSegment]
         do {
@@ -317,7 +342,7 @@ final class DictationController: ObservableObject {
             segments = try await transcriber.transcribe(samples: samples, urgent: true)
         } catch {
             if session == self.session { show(.note("Could not transcribe: \(error.localizedDescription)")) }
-            return
+            return false
         }
         let (_, element) = TextInserter.focusedField()
         let text = DictationText.prepare(
@@ -329,10 +354,10 @@ final class DictationController: ObservableObject {
         guard !text.isEmpty else {
             NSLog("figg dictation: nothing to type from %.1f s of audio", Double(samples.count) / 16_000)
             if session == self.session { show(.idle) }
-            return
+            return false
         }
         // Esc was pressed while this was transcribing.
-        guard run == generation else { return }
+        guard run == generation else { return false }
         // A new dictation started while this one was transcribing: still
         // type this one, but leave the panel to the new one.
         let quiet = session != self.session
@@ -349,6 +374,7 @@ final class DictationController: ObservableObject {
                 self?.learn($0)
             }
         }
+        return outcome != .notInserted
     }
 
     // MARK: Custom words
@@ -397,8 +423,15 @@ final class DictationController: ObservableObject {
     @discardableResult
     private func insert(_ text: String, showResult: Bool = true) -> DictationOutcome {
         ignoreKeysUntil = .distantFuture
+        keyHold.setTyping(true)
         let result = TextInserter.insert(text)
         ignoreKeysUntil = Date().addingTimeInterval(0.4)
+        // Keys pressed while figg typed go on once the app has caught up.
+        Task {
+            try? await Task.sleep(for: Self.settle)
+            keyHold.setTyping(false)
+            keyHold.passOn()
+        }
         let outcome: DictationOutcome
         let shown: Phase
         switch result {

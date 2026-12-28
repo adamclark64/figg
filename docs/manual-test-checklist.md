@@ -71,6 +71,8 @@ macOS permissions, or Bedrock.
 - [ ] Dictating with FluidVoice / Wispr Flow does not prompt
 
 ## Custom words
+- [ ] In Slack, the Claude app and a GitHub comment, dictate two or three sentences, stop, and press Return straight away (Command+Return on GitHub): one whole message is sent, once
+- [ ] The same, but press Esc after Return: nothing is typed or sent, and the keyboard works as normal
 - [ ] Settings > Dictation: add a word figg hears wrong; dictate it: the panel and the typed text both show the new spelling
 - [ ] In Notes, Slack and the Claude app, dictate a name figg gets wrong and retype it: within about 3 s the panel says "Got it" without taking focus, and the word is in Settings and config.yaml
 - [ ] Undo in that panel removes it again, and correcting the same word again does not add it back
