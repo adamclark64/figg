@@ -43,12 +43,25 @@ fi
 IDENTITY="${FIGG_SIGN_IDENTITY:--}"
 APP="build/Figg.app"
 
-xcodebuild -scheme Figg -configuration "$CONFIG" -destination 'platform=macOS,arch=arm64' \
+# figg ships for Apple silicon only. An Intel Mac (the release job's runner)
+# does not count itself as an arm64 destination, so there the build targets
+# any Mac and names the architecture instead.
+if [[ "$(uname -m)" == "arm64" ]]; then
+  TARGET=(-destination 'platform=macOS,arch=arm64')
+else
+  TARGET=(-destination 'generic/platform=macOS' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO)
+fi
+xcodebuild -scheme Figg -configuration "$CONFIG" "${TARGET[@]}" \
   -derivedDataPath .build/xcode -skipPackagePluginValidation -skipMacroValidation -quiet build
 # The MCP server Claude Desktop and Claude Code run (Settings, Claude).
-xcodebuild -scheme figg-mcp -configuration "$CONFIG" -destination 'platform=macOS,arch=arm64' \
+xcodebuild -scheme figg-mcp -configuration "$CONFIG" "${TARGET[@]}" \
   -derivedDataPath .build/xcode -skipPackagePluginValidation -skipMacroValidation -quiet build
 BIN=".build/xcode/Build/Products/$CONFIG"
+# A wrong architecture would only show as an app that will not open.
+for name in Figg figg-mcp; do
+  ARCH="$(lipo -archs "$BIN/$name")"
+  [[ "$ARCH" == "arm64" ]] || { echo "$name was built for '$ARCH', not arm64" >&2; exit 1; }
+done
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
