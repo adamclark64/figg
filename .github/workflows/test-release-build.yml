@@ -1,0 +1,92 @@
+# Rehearses the release's dmg job without releasing: builds main on the same
+# kind of runner, signs it with the release certificate and checks the
+# signature. Start it by hand (Actions > test release build > Run workflow)
+# after changing the runner, the certificate or the build scripts.
+#
+# It publishes nothing. The token is read-only, and the job does not name the
+# "release" environment, so it never holds the key that signs updates: no
+# installed copy can be offered what it builds. Keep its runner and signing
+# steps in step with the dmg job in release-please.yml, or it proves nothing.
+name: test release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_dmg:
+        description: Keep the DMG for 3 days (this repository is public, so anyone signed in to GitHub can download it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    # The certificate signs only code that has been merged.
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        # The Swift app, its resources and the release scripts live in app/.
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the current version
+        run: echo "FIGG_VERSION=$(jq -er '.["."]' ../.release-please-manifest.json)" >> "$GITHUB_ENV"
+
+      # The release falls back to ad-hoc signing without a certificate. Here
+      # that would hide the thing being tested, so it fails instead.
+      - name: Import the signing certificate
+        env:
+          CERT_P12: ${{ secrets.FIGG_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.FIGG_CERT_PASSWORD }}
+        run: |
+          [[ -n "$CERT_P12" ]] || { echo "::error::No FIGG_CERT_P12 secret"; exit 1; }
+          KEYCHAIN="$RUNNER_TEMP/figg.keychain-db"
+          security create-keychain -p "" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "" "$KEYCHAIN"
+          echo "$CERT_P12" | base64 -d > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+
+      - name: Build Figg.app
+        env:
+          FIGG_SIGN_IDENTITY: ${{ secrets.FIGG_SIGN_IDENTITY }}
+        run: scripts/bundle.sh
+
+      - name: Package DMG
+        env:
+          FIGG_SIGN_IDENTITY: ${{ secrets.FIGG_SIGN_IDENTITY }}
+        run: scripts/dmg.sh
+
+      # Reads the app back out of the DMG, which is what people install. The
+      # fingerprint is the one in docs/release-signing.md: macOS ties figg's
+      # permissions to it, so another certificate would lose them all.
+      - name: Check the signature
+        env:
+          LEAF: 436e46708e8f0ed166cdde506614f3e9d9c0fe73
+        run: |
+          MOUNT="$RUNNER_TEMP/figg-dmg"
+          hdiutil attach "build/figg-$FIGG_VERSION.dmg" -nobrowse -readonly -mountpoint "$MOUNT"
+          codesign --verify --deep --strict "$MOUNT/Figg.app"
+          REQUIREMENT="$(codesign -d -r- "$MOUNT/Figg.app" 2>/dev/null)"
+          echo "$REQUIREMENT"
+          hdiutil detach "$MOUNT"
+          grep -qiF "certificate leaf = H\"$LEAF\"" <<<"$REQUIREMENT" || {
+            echo "::error::Not signed with the figg Release Signing certificate"; exit 1; }
+
+      - name: Keep the DMG
+        if: inputs.keep_dmg
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: figg-test-build
+          path: app/build/figg-${{ env.FIGG_VERSION }}.dmg
+          retention-days: 3
