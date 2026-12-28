@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.25.0](https://github.com/adamclark64/figg/compare/v0.24.1...v0.25.0) (2026-12-28)
+
+
+### Features
+
+* **detection:** stop recording when the meeting ends ([#181](https://github.com/adamclark64/figg/issues/181)) ([42d540e](https://github.com/adamclark64/figg/commit/42d540eac75b5dfc8f8b4dbb86c9c434b2b86da1))
+* **dictation:** custom words, learned when you correct what figg typed ([#183](https://github.com/adamclark64/figg/issues/183)) ([57fe4f3](https://github.com/adamclark64/figg/commit/57fe4f3dbdb48c07f1fad1bdb7223d5027e66655)), closes [#40](https://github.com/adamclark64/figg/issues/40)
+* **settings:** unlock saved keys with Touch ID instead of the login password ([#182](https://github.com/adamclark64/figg/issues/182)) ([58dba76](https://github.com/adamclark64/figg/commit/58dba76ef1a02da4241bb599d55ad0c6b5dfbca7))
+
 ## [0.24.1](https://github.com/adamclark64/figg/compare/v0.24.0...v0.24.1) (2026-12-11)
 
 
