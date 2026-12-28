@@ -70,6 +70,13 @@ macOS permissions, or Bedrock.
 - [ ] Same setting, mute yourself for 30 s in Zoom, Meet, Teams and a Slack huddle: no countdown (note any app that lets go of the mic on mute)
 - [ ] Dictating with FluidVoice / Wispr Flow does not prompt
 
+## Custom words
+- [ ] Settings > Dictation: add a word figg hears wrong; dictate it: the panel and the typed text both show the new spelling
+- [ ] In Notes, Slack and the Claude app, dictate a name figg gets wrong and retype it: within about 3 s the panel says "Got it" without taking focus, and the word is in Settings and config.yaml
+- [ ] Undo in that panel removes it again, and correcting the same word again does not add it back
+- [ ] Change a word to a different one, or a real word to another ("there" to "their"): nothing is learned
+- [ ] Turn off "Learn a word when I correct it": corrections are ignored, the list still applies
+
 ## Recording widget
 - [ ] Start recording, switch to another app: the pill appears on the right edge within a second, without taking focus
 - [ ] Switch back to figg: the pill disappears; stop recording from another app (⌃⌥⌘R): it disappears

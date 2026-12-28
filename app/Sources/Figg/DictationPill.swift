@@ -289,6 +289,7 @@ struct DictationPanelView: View {
                 HStack(spacing: 10) {
                     appIcon
                     Spacer()
+                    if !controller.learned.isEmpty { undo }
                     actions
                 }
             }
@@ -352,6 +353,18 @@ struct DictationPanelView: View {
         } else {
             Image(systemName: "app.dashed").font(.system(size: 22)).foregroundStyle(PanelColors.muted)
         }
+    }
+
+    /// Takes back a word figg has just learned from a correction.
+    private var undo: some View {
+        Button("Undo") { controller.undoLearned() }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(PanelColors.accent)
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(Capsule().fill(PanelColors.line))
+            .contentShape(Capsule())
     }
 
     private var actions: some View {

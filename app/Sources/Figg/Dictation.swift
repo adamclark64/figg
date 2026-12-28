@@ -66,13 +66,25 @@ final class DictationController: ObservableObject {
     /// it covers, and its words (see `DictationPreview`).
     private var settledSamples = 0
     private var settledWords: [String] = []
+    /// Words just added to the list by a correction, while the panel says so
+    /// and offers Undo.
+    @Published private(set) var learned: [WordFix] = []
+    /// Corrections the user undid: not learned again until figg restarts.
+    private var refused: Set<WordFix> = []
+    private let corrections = CorrectionWatcher()
 
     init(store: Store, transcriber: any Transcriber, settings: AppSettings) {
         self.store = store
         self.transcriber = transcriber
         self.settings = settings
         reloadHistory()
-        configWatch = settings.$config.map(\.dictation).removeDuplicates().sink { [weak self] d in
+        // Without the word list: it is read when text is prepared, and a word
+        // added must not rebuild the key monitors.
+        configWatch = settings.$config.map { config -> FiggConfig.Dictation in
+            var d = config.dictation
+            d.words = []
+            return d
+        }.removeDuplicates().sink { [weak self] d in
             Task { @MainActor in self?.apply(d) }
         }
     }
@@ -175,6 +187,7 @@ final class DictationController: ObservableObject {
         do {
             try capture.start()
             capturing = true
+            corrections.stop()
             session += 1
             handsFree = false
             target = NSWorkspace.shared.frontmostApplication
@@ -230,7 +243,8 @@ final class DictationController: ObservableObject {
                 self.liveText = DictationText.singleLine(DictationText.prepare(
                     words,
                     spokenPunctuation: self.settings.config.dictation.spokenPunctuation,
-                    removeFillers: self.settings.config.dictation.removeFillers))
+                    removeFillers: self.settings.config.dictation.removeFillers,
+                    words: self.customWords))
             }
         }
     }
@@ -310,7 +324,8 @@ final class DictationController: ObservableObject {
             segments.compactMap { TranscriptCleaner.clean($0.text) },
             precedingCharacter: TextInserter.precedingCharacter(element),
             spokenPunctuation: settings.config.dictation.spokenPunctuation,
-            removeFillers: settings.config.dictation.removeFillers)
+            removeFillers: settings.config.dictation.removeFillers,
+            words: customWords)
         guard !text.isEmpty else {
             NSLog("figg dictation: nothing to type from %.1f s of audio", Double(samples.count) / 16_000)
             if session == self.session { show(.idle) }
@@ -322,12 +337,60 @@ final class DictationController: ObservableObject {
         // type this one, but leave the panel to the new one.
         let quiet = session != self.session
         if !quiet { liveText = DictationText.singleLine(text).trimmingCharacters(in: .whitespaces) }
-        let appName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        let app = NSWorkspace.shared.frontmostApplication
+        let appName = app?.localizedName ?? ""
         let outcome = insert(text, showResult: !quiet)
         NSLog("figg dictation: %@ %d characters into %@", "\(outcome)", text.count, appName)
         let saved = Dictation(text: text.trimmingCharacters(in: .whitespaces), appName: appName, outcome: outcome)
         _ = try? store.addDictation(saved, keep: settings.config.dictation.historyLimit)
         reloadHistory()
+        if settings.config.dictation.learnWords, outcome != .notInserted, !capturing, let app {
+            corrections.start(typed: text, bundleID: app.bundleIdentifier, pid: app.processIdentifier) { [weak self] in
+                self?.learn($0)
+            }
+        }
+    }
+
+    // MARK: Custom words
+
+    private var customWords: CustomWords { CustomWords(knownWords) }
+
+    private var knownWords: [WordFix] {
+        settings.config.dictation.words.map { WordFix(heard: $0.heard, write: $0.write) }
+    }
+
+    /// Adds the words the user just corrected to the list, and says so.
+    private func learn(_ corrected: [WordFix]) {
+        guard !capturing, settings.config.dictation.learnWords else { return }
+        let known = knownWords
+        let new = corrected.filter {
+            !refused.contains($0) && !known.contains($0)
+                && WordLearning.isWorthLearning($0, known: known, isWord: Self.isDictionaryWord)
+        }
+        guard !new.isEmpty else { return }
+        beforeLearning = settings.config.dictation.words
+        for fix in new { settings.config.dictation.setWord(heard: fix.heard, write: fix.write) }
+        NSLog("figg dictation: learned %d corrected word(s)", new.count)
+        liveText = ""
+        let list = new.map { "\"\($0.heard)\" is now \"\($0.write)\"" }.joined(separator: ", ")
+        show(.note("Got it: \(list)"), learned: new)
+    }
+
+    /// The list as it was before the last correction, for Undo.
+    private var beforeLearning: [FiggConfig.Dictation.Word] = []
+
+    func undoLearned() {
+        guard !learned.isEmpty else { return }
+        refused.formUnion(learned)
+        settings.config.dictation.words = beforeLearning
+        show(.idle)
+    }
+
+    /// Checked with macOS's own spelling dictionary, on this Mac.
+    private static func isDictionaryWord(_ word: String) -> Bool {
+        [word, word.lowercased()].contains {
+            NSSpellChecker.shared.checkSpelling(of: $0, startingAt: 0).location == NSNotFound
+        }
     }
 
     /// Inserts and shows the result in the panel.
@@ -486,8 +549,9 @@ final class DictationController: ObservableObject {
 
     // MARK: Pill
 
-    private func show(_ phase: Phase) {
+    private func show(_ phase: Phase, learned: [WordFix] = []) {
         self.phase = phase
+        self.learned = learned
         hideTask?.cancel()
         if phase == .idle {
             pill?.hide()
@@ -510,9 +574,11 @@ final class DictationController: ObservableObject {
         default: return
         }
         let restingAt = NSEvent.mouseLocation
+        // Time to read what was learned and reach Undo.
+        let stay = learned.isEmpty ? 3 : 7
         hideTask = Task { [weak self] in
             while true {
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(stay))
                 guard !Task.isCancelled, let self else { return }
                 let usingIt = self.hovering && NSEvent.mouseLocation != restingAt
                 if !usingIt { break }

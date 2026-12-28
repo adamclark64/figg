@@ -68,6 +68,8 @@ import Testing
         c.dictation.pasteLastShortcut = "ctrl+shift+f5"
         c.dictation.spokenPunctuation = false
         c.dictation.removeFillers = false
+        c.dictation.words = [.init(heard: "Vercell", write: "vercel"), .init(heard: "a \"b\"", write: "404")]
+        c.dictation.learnWords = false
         #expect(try FiggConfig.parse(c.yaml()) == c)
     }
 
@@ -122,6 +124,25 @@ import Testing
         #expect(c.dictation.stopSound == "Soft Stop")
         #expect(c.dictation.cancelSound == "Soft Stop")
         #expect(c.dictation.pasteLastShortcut == "ctrl+option+cmd+v")
+    }
+
+    @Test func customWordsReadFromTheFile() throws {
+        #expect(FiggConfig().dictation.words.isEmpty)
+        #expect(FiggConfig().dictation.learnWords)
+        #expect(FiggConfig().yaml().contains("\n  words: []\n"))
+        let c = try FiggConfig.parse("dictation:\n  words:\n    - { heard: Vercell, write: vercel }\n    - heard: one oh one\n      write: 101\n")
+        #expect(c.dictation.words == [.init(heard: "Vercell", write: "vercel"), .init(heard: "one oh one", write: "101")])
+        #expect(c.yaml().contains("\n  words:\n    - { heard: \"Vercell\", write: \"vercel\" }\n"))
+    }
+
+    @Test func settingAWordReplacesTheSameHeardWord() {
+        var d = FiggConfig.Dictation()
+        d.setWord(heard: " Vercell ", write: "Vercel")
+        d.setWord(heard: "vercell", write: "vercel")
+        d.setWord(heard: "ver\n sell", write: "vercel")
+        d.setWord(heard: "", write: "x")
+        d.setWord(heard: "x", write: " ")
+        #expect(d.words == [.init(heard: "vercell", write: "vercel"), .init(heard: "ver sell", write: "vercel")])
     }
 
     /// A copy from before this change wrote its key and on/off into

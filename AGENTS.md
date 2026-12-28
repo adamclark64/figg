@@ -173,7 +173,7 @@ final PR into `main` (approval 2). How to drive it: `docs/factory.md`.
 | Slack/Confluence/Jira | `app/Sources/FiggExport/` |
 | Meeting lifecycle, crash recovery | `app/Sources/Figg/AppModel.swift` |
 | Meeting auto-detect | `app/Sources/FiggAudio/MicUsage.swift`, `MeetingDetector.swift`, `app/Sources/Figg/MeetingWatcher.swift` |
-| Dictation (hold fn, type into any app) | `app/Sources/FiggDictation/` (key rules, insertion routing, AX and keystroke typing; spoken punctuation and its word table in `SpokenPunctuation.swift`), `app/Sources/Figg/Dictation.swift`, `DictationPill.swift`, `DictationHistoryView.swift`, `FiggAudio/DictationCapture.swift`, history in `FiggStore/Dictations.swift` |
+| Dictation (hold fn, type into any app) | `app/Sources/FiggDictation/` (key rules, insertion routing, AX and keystroke typing; spoken punctuation and its word table in `SpokenPunctuation.swift`; the custom word list in `CustomWords.swift`, learning it from corrections in `CorrectionWatch.swift` and `CorrectionWatcher.swift`), `app/Sources/Figg/Dictation.swift`, `DictationPill.swift`, `DictationHistoryView.swift`, `FiggAudio/DictationCapture.swift`, history in `FiggStore/Dictations.swift` |
 | Floating recording widget | `app/Sources/Figg/RecordingWidget.swift` (panel, mouse, views), `app/Sources/FiggWidget/` (show/hide rule, placement) |
 | Meeting app speaker names (Accessibility) | `app/Sources/FiggMeetingApps/`: `MeetingAppProfile` (one per app: `ZoomProfile`, `MeetProfile`, `TeamsProfile`, `SlackHuddleProfile`), `AXTreeCapture` (the only AX walk), `MeetingAppRegistry` (which app), `SpeakingRules`, `SpeakerTimeline`; fixtures in `app/Tests/FiggMeetingAppsTests/Fixtures/`; `SpeakerLabels.appNames`; spec `specs/0004-meeting-app-names/` |
 | Skip the mic while muted in the meeting app | each profile's `selfMuted`, `SpeakerTimeline.muted` and `MuteTracker`, `MeetingAppWatch` (when the watcher starts, banner text), `FiggTranscription/MuteFilter.swift` |
@@ -258,6 +258,14 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   goes in the same key event as the character before it
   (`KeystrokeChunks.typedEvents`); that is reasoned from the screenshots,
   not yet seen live.
+  Custom words (`dictation.words`) fix dictation only, not meeting
+  transcripts. Learning them from corrections (`dictation.learn_words`)
+  rereads the field through Accessibility for up to a minute and has unit
+  tests on invented readings only: it has not been tried in any live app.
+  It skips terminals, asks Electron apps for their Accessibility tree
+  (`AXManualAccessibility`), and leaves Chromium browsers alone, so there it
+  works only if something else has turned theirs on. A word macOS's
+  dictionary knows is never learned.
   A dictation during a meeting recording is also heard by the meeting's mic
   and lands in its transcript as "Me". fn's own action (emoji, macOS
   dictation) still fires unless the user sets "Press 🌐 key to" to Do
