@@ -78,6 +78,27 @@ public enum InsertionRouter {
         "net.kovidgoyal.kitty", "io.alacritty",
     ]
 
+    /// Browsers. Their pages are only readable once a switch is set that can
+    /// slow the whole browser down, so figg does not set it for this.
+    static let browserApps: [String] = [
+        "com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser",
+        "org.mozilla.firefox", "com.operasoftware", "com.vivaldi", "com.apple.Safari",
+    ]
+
+    /// Whether figg may look for corrections in this app. Not in a terminal:
+    /// its "field" is the whole screen, output included.
+    public static func canWatchCorrections(bundleID: String?) -> Bool {
+        guard let bundleID else { return false }
+        return !terminalApps.contains { bundleID.hasPrefix($0) }
+    }
+
+    /// Apps built on a web view that need asking before they describe their
+    /// text fields to Accessibility (Slack, the Claude app).
+    public static func needsAccessibilitySwitch(bundleID: String?) -> Bool {
+        guard let bundleID, canWatchCorrections(bundleID: bundleID) else { return false }
+        return keystrokeApps.contains { bundleID.hasPrefix($0) } && !browserApps.contains { bundleID.hasPrefix($0) }
+    }
+
     /// Fields that hold one line: a line break has nowhere to go, and Return
     /// in them does something else (search, open the address).
     static let singleLineRoles: Set<String> = ["AXTextField", "AXComboBox", "AXSearchField"]
@@ -169,13 +190,14 @@ public enum DictationText {
     /// spoken marks and breaks ("comma", "new paragraph") become the marks
     /// themselves; the result can then hold line breaks. With
     /// `removeFillers`, "um", "uh" and words said twice by accident go first
-    /// (`FillerWords`).
+    /// (`FillerWords`). `words` is the user's own list of spellings, applied
+    /// before the spoken marks.
     public static func prepare(
         _ segments: [String], precedingCharacter: Character? = nil, spokenPunctuation: Bool = false,
-        removeFillers: Bool = false
+        removeFillers: Bool = false, words custom: CustomWords = .none
     ) -> String {
         let heard = segments.flatMap { $0.split(whereSeparator: \.isWhitespace) }
-        let words = removeFillers ? FillerWords.remove(heard) : heard
+        let words = custom.apply(removeFillers ? FillerWords.remove(heard) : heard)
         guard !words.isEmpty else { return "" }
         let joined = spokenPunctuation ? SpokenPunctuation.english.apply(words) : words.joined(separator: " ")
         guard let first = joined.first else { return "" }

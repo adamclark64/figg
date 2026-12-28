@@ -7,6 +7,7 @@ struct DictationHistoryView: View {
     @ObservedObject var controller: DictationController
     @EnvironmentObject var settings: AppSettings
     @State private var copiedID: Int64?
+    @State private var fixingID: Int64?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,6 +48,18 @@ struct DictationHistoryView: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            Button("Fix a Word…") { fixingID = d.id }
+                .controlSize(.small)
+                .popover(isPresented: Binding(
+                    get: { fixingID != nil && fixingID == d.id }, set: { if !$0 { fixingID = nil } })) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        CustomWordForm { fixingID = nil }
+                        Text("Used from your next dictation. See the list in Settings > Dictation.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .frame(width: 380)
+                }
             Button(copiedID == d.id ? "Copied" : "Copy") {
                 controller.copy(d)
                 copiedID = d.id

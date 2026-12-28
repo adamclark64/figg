@@ -42,6 +42,7 @@ func dictationBench() async throws {
         ("fillers, 23 words", [fillers]),
         ("fillers, 460 words", [Array(repeating: fillers, count: 20).joined(separator: " ")]),
     ]
+    let fixes = (0..<100).map { WordFix(heard: "word\($0)", write: "fixed\($0)") }
     print("== text step (DictationText.prepare), median per call")
     for (name, segments) in cases {
         let off = medianNanos { keep(DictationText.prepare(segments, precedingCharacter: "x")) }
@@ -49,8 +50,12 @@ func dictationBench() async throws {
         let both = medianNanos {
             keep(DictationText.prepare(segments, precedingCharacter: "x", spokenPunctuation: true, removeFillers: true))
         }
-        print(String(format: "%-34@ off %8.2f µs | spoken punctuation on %8.2f µs | and fillers %8.2f µs",
-                     name as NSString, off / 1_000, on / 1_000, both / 1_000))
+        let custom = medianNanos {
+            keep(DictationText.prepare(segments, precedingCharacter: "x", spokenPunctuation: true, removeFillers: true,
+                                       words: CustomWords(fixes)))
+        }
+        print(String(format: "%-34@ off %8.2f µs | spoken punctuation on %8.2f µs | and fillers %8.2f µs | and %d custom words %8.2f µs",
+                     name as NSString, off / 1_000, on / 1_000, both / 1_000, fixes.count, custom / 1_000))
     }
     if ProcessInfo.processInfo.environment["BENCH_TEXT_ONLY"] != nil { return }
 

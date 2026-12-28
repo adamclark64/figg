@@ -230,6 +230,25 @@ struct DictationSettings: View {
                 Text("Drops um, uh, er and hmm, and words said twice by accident (\"the the\", \"did you, did you\"). Words people say twice on purpose, like \"very very\" or \"bye bye\", stay, and so do \"like\" and \"you know\". Runs on this Mac with no model, so it adds no wait.")
                     .settingsCaption()
             }
+            Section("Custom words") {
+                ForEach(settings.config.dictation.words, id: \.self) { word in
+                    HStack {
+                        Text("\(word.heard)  →  \(word.write)")
+                        Spacer()
+                        Button("Remove", systemImage: "minus.circle") {
+                            settings.config.dictation.words.removeAll { $0 == word }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Remove \(word.heard)")
+                    }
+                }
+                CustomWordForm()
+                Toggle("Learn a word when I correct it", isOn: $settings.config.dictation.learnWords)
+                    .disabled(!settings.config.dictation.enabled)
+                Text("Names and jargon figg hears wrong, and how to write them. Fix a word figg just typed and it is added here, with an Undo in the panel. To notice that, figg reads that text field for up to a minute after typing, on this Mac, and keeps only the word. Real words are never learned that way (\"fig\" for \"figg\"), so add those here. Learning does not work in terminals, and often not in browsers.")
+                    .settingsCaption()
+            }
             Section("Spoken punctuation") {
                 Toggle("Type marks and line breaks when I say them", isOn: $settings.config.dictation.spokenPunctuation)
                     .disabled(!settings.config.dictation.enabled)

@@ -283,6 +283,33 @@ public struct FiggConfig: Codable, Equatable, Sendable {
         public var spokenPunctuation = true
         /// Leave out "um", "uh" and words said twice by accident ("the the").
         public var removeFillers = true
+        /// Words the transcriber gets wrong, and how to write them.
+        public var words: [Word] = []
+        /// Add to `words` when the user corrects a word figg just typed.
+        public var learnWords = true
+
+        public struct Word: Codable, Hashable, Sendable {
+            public var heard: String
+            public var write: String
+            public init(heard: String, write: String) {
+                self.heard = heard
+                self.write = write
+            }
+        }
+
+        /// Adds an entry, in place of one for the same heard words. Does
+        /// nothing if either side is empty.
+        public mutating func setWord(heard: String, write: String) {
+            func tidy(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            let word = Word(heard: tidy(heard), write: tidy(write))
+            guard !word.heard.isEmpty, !word.write.isEmpty else { return }
+            if let i = words.firstIndex(where: { $0.heard.caseInsensitiveCompare(word.heard) == .orderedSame }) {
+                words[i] = word
+            } else {
+                words.append(word)
+            }
+        }
+
         enum CodingKeys: String, CodingKey {
             case enabled
             case key = "shortcut"
@@ -295,6 +322,8 @@ public struct FiggConfig: Codable, Equatable, Sendable {
             case pasteLastShortcut = "paste_last_shortcut"
             case spokenPunctuation = "spoken_punctuation"
             case removeFillers = "remove_fillers"
+            case words
+            case learnWords = "learn_words"
         }
     }
 
@@ -354,6 +383,9 @@ public struct FiggConfig: Codable, Equatable, Sendable {
               bug_report_endpoint: \(q(feedback.bugReportEndpoint))
 
             """
+        let words = dictation.words.isEmpty ? " []" : dictation.words.map {
+            "\n    - { heard: \(q($0.heard)), write: \(q($0.write)) }"
+        }.joined()
         // Each line carries its own indentation: text interpolated into the
         // literal below is not re-indented.
         let providers = llm.providers.map { p in
@@ -514,6 +546,14 @@ public struct FiggConfig: Codable, Equatable, Sendable {
           # the", "did you, did you"). A fixed word list on this Mac, no model:
           # it only takes words away, and "like" and "you know" stay.
           remove_fillers: \(dictation.removeFillers)
+          # Words figg hears wrong and how to write them, for names and jargon:
+          #   - { heard: "Vercell", write: "vercel" }
+          # Whole words, in any case; "heard" can be a few words ("ver sell").
+          words:\(words)
+          # When you correct a word figg just typed, add it to the list above.
+          # figg reads that text field for up to a minute after typing, on this
+          # Mac, and keeps only the word. Real words are never added.
+          learn_words: \(dictation.learnWords)
 
         claude:
           # After a meeting, offer once to connect Claude Desktop or Claude Code
@@ -710,6 +750,8 @@ extension FiggConfig.Dictation {
         pasteLastShortcut = try c.decodeIfPresent(String.self, forKey: .pasteLastShortcut) ?? d.pasteLastShortcut
         spokenPunctuation = try c.decodeIfPresent(Bool.self, forKey: .spokenPunctuation) ?? d.spokenPunctuation
         removeFillers = try c.decodeIfPresent(Bool.self, forKey: .removeFillers) ?? d.removeFillers
+        words = try c.decodeIfPresent([Word].self, forKey: .words) ?? d.words
+        learnWords = try c.decodeIfPresent(Bool.self, forKey: .learnWords) ?? d.learnWords
     }
 }
 
