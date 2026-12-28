@@ -173,7 +173,7 @@ final PR into `main` (approval 2). How to drive it: `docs/factory.md`.
 | Slack/Confluence/Jira | `app/Sources/FiggExport/` |
 | Meeting lifecycle, crash recovery | `app/Sources/Figg/AppModel.swift` |
 | Meeting auto-detect | `app/Sources/FiggAudio/MicUsage.swift`, `MeetingDetector.swift`, `app/Sources/Figg/MeetingWatcher.swift` |
-| Dictation (hold fn, type into any app) | `app/Sources/FiggDictation/` (key rules, insertion routing, AX and keystroke typing; spoken punctuation and its word table in `SpokenPunctuation.swift`; the custom word list in `CustomWords.swift`, learning it from corrections in `CorrectionWatch.swift` and `CorrectionWatcher.swift`), `app/Sources/Figg/Dictation.swift`, `DictationPill.swift`, `DictationHistoryView.swift`, `FiggAudio/DictationCapture.swift`, history in `FiggStore/Dictations.swift` |
+| Dictation (hold fn, type into any app) | `app/Sources/FiggDictation/` (key rules, insertion routing, AX and keystroke typing; spoken punctuation and its word table in `SpokenPunctuation.swift`; the custom word list in `CustomWords.swift`, learning it from corrections in `CorrectionWatch.swift` and `CorrectionWatcher.swift`; holding Return until the text is in, `HeldKeys.swift` and `KeyHold.swift`), `app/Sources/Figg/Dictation.swift`, `DictationPill.swift`, `DictationHistoryView.swift`, `FiggAudio/DictationCapture.swift`, history in `FiggStore/Dictations.swift` |
 | Floating recording widget | `app/Sources/Figg/RecordingWidget.swift` (panel, mouse, views), `app/Sources/FiggWidget/` (show/hide rule, placement) |
 | Meeting app speaker names (Accessibility) | `app/Sources/FiggMeetingApps/`: `MeetingAppProfile` (one per app: `ZoomProfile`, `MeetProfile`, `TeamsProfile`, `SlackHuddleProfile`), `AXTreeCapture` (the only AX walk), `MeetingAppRegistry` (which app), `SpeakingRules`, `SpeakerTimeline`; fixtures in `app/Tests/FiggMeetingAppsTests/Fixtures/`; `SpeakerLabels.appNames`; spec `specs/0004-meeting-app-names/` |
 | Skip the mic while muted in the meeting app | each profile's `selfMuted`, `SpeakerTimeline.muted` and `MuteTracker`, `MeetingAppWatch` (when the watcher starts, banner text), `FiggTranscription/MuteFilter.swift` |
@@ -270,6 +270,13 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   and lands in its transcript as "Me". fn's own action (emoji, macOS
   dictation) still fires unless the user sets "Press 🌐 key to" to Do
   Nothing; figg does not change that setting.
+
+  Return pressed after recording stops waits until the text is typed
+  (`HeldKeys` for the rules, `KeyHold` for the event tap, issue 188), so a
+  chat app no longer sends half a dictation. The rules have unit tests; the
+  whole flow has been run live into a small web-view test window only, not
+  yet Slack, the Claude app or a browser. Return pressed before the
+  dictation key is let go is not held.
 
 - Bedrock is verified live, but no real call has been recorded and enhanced
   end to end yet (see `docs/manual-test-checklist.md`).
