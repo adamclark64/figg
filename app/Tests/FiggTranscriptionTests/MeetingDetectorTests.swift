@@ -100,6 +100,7 @@ import Testing
     @Test func aRealCallCanStopByItself() {
         var d = MeetingDetector(endDelay: 10, autoStopAfter: 60)
         _ = d.update(apps: [zoom], isRecording: true, now: at(0))
+        _ = d.update(apps: [zoom], isRecording: true, now: at(28))
         _ = d.update(apps: [], isRecording: true, now: at(30))  // a short drop does not break the call
         _ = d.update(apps: [zoom], isRecording: true, now: at(35))
         _ = d.update(apps: [zoom], isRecording: true, now: at(60))
