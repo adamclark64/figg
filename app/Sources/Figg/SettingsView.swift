@@ -70,7 +70,7 @@ struct AISettings: View {
             return "figg calls Claude on AWS Bedrock through the AWS CLI, with the AWS profile you pick here. Bedrock usage is billed to your AWS account. Only text is sent (notes, transcript, questions), never audio."
         }
         let key = provider.id == Provider.openRouter.id ? " Create a key at openrouter.ai/keys." : ""
-        return "figg sends your notes, transcript and questions as text to \(provider.name) and whichever model it routes to. Free models may log or train on that text, so think twice before using them for confidential meetings. Audio never leaves your Mac. The API key is stored in the macOS Keychain.\(key)"
+        return "figg sends your notes, transcript and questions as text to \(provider.name) and whichever model it routes to. Free models may log or train on that text, so think twice before using them for confidential meetings. Audio never leaves your Mac. The API key is stored encrypted on this Mac and unlocked with Touch ID.\(key)"
     }
 
     private var modelsCaption: String {
@@ -99,6 +99,7 @@ struct AISettings: View {
                     TextField("Base URL", text: $settings.config.llm.active.baseURL)
                     SecureField("API key", text: apiKey)
                         .disabled(!settings.secretsLoaded)
+                    SecretsLockRow()
                 }
             } footer: {
                 Text(providerFooter).foregroundStyle(.secondary)
@@ -306,22 +307,47 @@ private struct UpdateStatusView: View {
     }
 }
 
+/// Shown under the key fields while the saved keys are locked, or when
+/// saving one failed. Nothing otherwise.
+private struct SecretsLockRow: View {
+    @EnvironmentObject var settings: AppSettings
+    @State private var confirmingRemoval = false
+
+    var body: some View {
+        if case .locked = settings.secretsState {
+            HStack {
+                Button("Unlock saved keys") { Task { await settings.unlockSecrets() } }
+                Button("Remove saved keys…", role: .destructive) { confirmingRemoval = true }
+            }
+            .confirmationDialog("Remove all saved keys?", isPresented: $confirmingRemoval) {
+                Button("Remove saved keys", role: .destructive) { settings.removeSecrets() }
+            } message: {
+                Text("figg forgets your Atlassian login and every API key, and you enter them again. Use this if they no longer unlock, for example after moving to a new Mac.")
+            }
+        }
+        if let error = settings.secretsError {
+            Text(error).settingsCaption()
+        }
+    }
+}
+
 struct SharingSettings: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
         Form {
             TextField("Atlassian site", text: $settings.config.sharing.atlassianSite, prompt: Text("https://your-site.atlassian.net"))
-            // Disabled until the Keychain read finishes, so typing cannot race it.
+            // Disabled until the stored values are read, so typing cannot replace them unseen.
             TextField("Email", text: $settings.atlassianEmail)
                 .disabled(!settings.secretsLoaded)
             SecureField("API token", text: $settings.atlassianToken)
                 .disabled(!settings.secretsLoaded)
+            SecretsLockRow()
             Link("Create an API token", destination: URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens")!)
                 .font(.caption)
             TextField("Confluence space key", text: $settings.config.sharing.confluenceSpace)
             TextField("Jira project key", text: $settings.config.sharing.jiraProject)
-            Text("Email and API token are stored in your macOS Keychain, not in config.yaml.").settingsCaption()
+            Text("Email and API token are stored encrypted on this Mac and unlocked with Touch ID, not in config.yaml.").settingsCaption()
         }
     }
 }

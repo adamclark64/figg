@@ -167,3 +167,28 @@ public struct UnavailableProvider: LLMProvider {
         AsyncThrowingStream { $0.finish(throwing: LLMError.other(message)) }
     }
 }
+
+/// Builds the real provider when a request is made, not before. Used while
+/// the API key is still locked, so Touch ID is asked for only once a model is
+/// really called.
+public struct DeferredProvider: LLMProvider {
+    private let make: @Sendable () async throws -> LLMProvider
+
+    public init(_ make: @escaping @Sendable () async throws -> LLMProvider) { self.make = make }
+
+    public func stream(_ request: LLMRequest) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let provider = try await make()
+                    try Task.checkCancellation()
+                    for try await text in provider.stream(request) { continuation.yield(text) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}

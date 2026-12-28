@@ -2,8 +2,28 @@ import Foundation
 import Security
 
 /// Generic-password Keychain storage for secrets such as the Atlassian API token.
+///
+/// Older versions kept every secret here. `SecretStore` now moves them to
+/// `SecretVault` and uses this only when that is not possible: macOS ties
+/// "Always Allow" to one exact build of an app signed without an Apple team,
+/// so each update asked for the login password once per item.
 public enum Keychain {
     static let service = "dev.adamclark.figg"
+
+    /// The accounts figg has stored. Asks for attributes only, never the
+    /// secrets, so macOS shows no prompt.
+    public static func accounts() -> [String] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess,
+              let found = items as? [[String: Any]] else { return [] }
+        return found.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
+    }
 
     public static func read(_ account: String) -> String? {
         let query: [String: Any] = [

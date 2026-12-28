@@ -373,7 +373,7 @@ public struct FiggConfig: Codable, Equatable, Sendable {
         return """
         # figg settings. Edit here or in figg > Settings (the app rewrites this file).
         # figg reloads it when the app comes to the front.
-        # Secrets (Atlassian login, model provider API keys) are kept in the macOS Keychain, not here.
+        # Secrets (Atlassian login, model provider API keys) are kept encrypted in figg's data folder, not here.
 
         llm:
           # Which entry under providers writes notes, chat answers and titles.

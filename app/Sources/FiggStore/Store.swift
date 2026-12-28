@@ -14,6 +14,8 @@ public struct FiggPaths: Sendable {
     }
 
     public var database: URL { base.appendingPathComponent("figg.sqlite") }
+    /// API keys and the Atlassian login, encrypted (`SecretVault`).
+    public var secrets: URL { base.appendingPathComponent("secrets.vault") }
     /// Downloaded speech models.
     public var models: URL { base.appendingPathComponent("models", isDirectory: true) }
     public func meetingDir(_ id: String) -> URL { base.appendingPathComponent("meetings/\(id)", isDirectory: true) }

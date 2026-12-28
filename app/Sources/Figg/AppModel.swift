@@ -323,7 +323,12 @@ final class AppModel: ObservableObject {
             credentialProviders[profile] = creds
             return BedrockProvider(region: settings.config.aws.region, credentials: creds)
         case FiggConfig.LLM.Provider.openAIKind:
-            return OpenAICompatibleProvider(name: entry.name, baseURL: entry.baseURL, apiKey: settings.apiKey(for: entry.id))
+            // Deferred: reading the key may ask for Touch ID, which should
+            // happen when a model is called and not before.
+            return DeferredProvider { [settings] in
+                OpenAICompatibleProvider(
+                    name: entry.name, baseURL: entry.baseURL, apiKey: try await settings.unlockedAPIKey(for: entry.id))
+            }
         default:
             return UnavailableProvider(message: "config.yaml: provider \"\(entry.id)\" has kind \"\(entry.kind)\". Use \"bedrock\" or \"openai\".")
         }

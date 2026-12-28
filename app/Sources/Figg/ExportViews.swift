@@ -62,11 +62,11 @@ struct ExportMenu: View {
     }
 
     private func publish() async {
-        guard let config = settings.atlassianConfig else {
-            result = "Add your Atlassian site, email and API token in Settings > Sharing first."
-            return
-        }
         do {
+            guard let config = try await settings.unlockedAtlassianConfig() else {
+                result = "Add your Atlassian site, email and API token in Settings > Sharing first."
+                return
+            }
             let url = try await AtlassianClient(config: config).publishToConfluence(meeting)
             NSWorkspace.shared.open(url)
         } catch {
@@ -116,13 +116,13 @@ struct JiraSheet: View {
     }
 
     private func create() async {
-        guard let config = settings.atlassianConfig else {
-            message = "Add your Atlassian site, email and API token in Settings > Sharing first."
-            return
-        }
         working = true
         defer { working = false }
         do {
+            guard let config = try await settings.unlockedAtlassianConfig() else {
+                message = "Add your Atlassian site, email and API token in Settings > Sharing first."
+                return
+            }
             let keys = try await AtlassianClient(config: config).createJiraIssues(items.filter { chosen.contains($0.id) }, meeting: meeting)
             message = "Created " + keys.joined(separator: ", ")
             chosen.removeAll()

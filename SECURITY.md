@@ -14,9 +14,11 @@ figg is a personal project with no bounty.
 
 - Audio never leaves the Mac. Recording and transcription run locally; only
   text goes to the model provider you choose.
-- No secrets on disk or in logs. AWS credentials come from the AWS CLI at
-  run time and stay in memory; API keys and tokens live in the macOS
-  Keychain.
+- No readable secrets on disk or in logs. AWS credentials come from the AWS
+  CLI at run time and stay in memory. API keys and tokens are stored
+  encrypted; the key to them is held by the Mac's Secure Enclave and works
+  only after Touch ID or the login password. Where that is not possible
+  they stay in the macOS Keychain.
 - An update installed from inside the app was signed by figg's release
   job. The app refuses a download with a missing or wrong signature and
   keeps running the version it has.
