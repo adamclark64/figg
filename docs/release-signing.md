@@ -99,6 +99,11 @@ from the ad-hoc one before it.
   Mac has it (`docs/local-signing.md`).
 - Check a release: `codesign -d -r- /Applications/Figg.app` should print
   `certificate leaf = H"436e46708e8f0ed166cdde506614f3e9d9c0fe73"`.
+- Rehearse a release: run the "test release build" workflow by hand from the
+  Actions page. It builds `main` as the release does, signs it with this
+  certificate and checks the fingerprint above, but publishes nothing. If
+  the certificate is replaced, change the fingerprint in
+  `.github/workflows/test-release-build.yml` too.
 
 It proves nothing to Gatekeeper (the certificate is self-signed), so the
 first launch is still right-click > Open. If the certificate is lost,
