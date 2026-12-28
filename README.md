@@ -6,8 +6,8 @@ your rough notes plus the transcript into clean notes with Claude on AWS
 Bedrock, or another model provider you choose. Audio never leaves the
 computer; only text goes to the model provider.
 
-- Record from the toolbar, the menu bar, or **⌃⌥⌘R** in any app; **Pause** (⌃⌥⌘P in figg) to step away without ending the meeting: nothing is recorded until you resume
-- **Meeting detection**: when a meeting app (Zoom, Teams, Meet in a browser, or any other) starts using your mic, figg offers to record, and offers to stop when it lets go
+- Start and stop recording from the toolbar, the menu bar, or with **⌃⌥⌘R** in any app; **Pause** (⌃⌥⌘P in figg) to step away without ending the meeting: nothing is recorded until you resume
+- **Meeting detection**: when a meeting app (Zoom, Teams, Meet in a browser, or any other) starts using your mic, figg offers to record, and offers to stop when it lets go (or stops by itself after a short countdown: turn on "Stop recording when the meeting ends" in Settings)
 - **Recording widget**: while you are in the meeting app, a small floating pill shows that figg is listening (live levels for you and the call); click the fig to jump back to the note, click the camera for a ⌘⇧4-style screenshot that is saved in the meeting's notes at the moment you took it (and copied to the clipboard), drag it anywhere
 - Live transcript labelled **Me** / **Them**, re-checked against the whole recording when you stop (Nvidia Parakeet by default, Whisper optional)
 - **Speaker separation**: several people in the room become Me / Guest 1 / Guest 2, several on the call become Them 1 / Them 2 (set "People in the room" while recording for best results)

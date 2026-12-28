@@ -299,6 +299,10 @@ meeting titles, calendar data or logs. The `Daily issue digest` workflow
   labels and position are guesses, and the feature has not been tried on
   a real call yet; a non-English Zoom or a changed label reads as unknown,
   so nothing is dropped. The audio itself is kept as before.
+- `detection.auto_stop` (off by default) stops a recording 15 s after the end
+  card appears. The only sign of an ended call is the app letting go of the
+  mic (`MeetingDetector`), so an app that lets go on mute would look like
+  one. The rules have unit tests; no real call has been tried yet.
 - If System Audio Recording permission is missing, macOS delivers silence
   rather than an error; figg only warns after 30 s of exact silence.
 - Live lines come from 10 s chunks and can be rough at the cuts; the final

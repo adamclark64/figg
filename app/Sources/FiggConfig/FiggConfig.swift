@@ -191,8 +191,12 @@ public struct FiggConfig: Codable, Equatable, Sendable {
         /// Extra bundle IDs to ignore, on top of figg's built-in list of
         /// dictation apps (FluidVoice, Wispr Flow, Siri, macOS dictation).
         public var ignoreApps: [String] = []
+        /// Stop recording by itself, after a countdown, when the meeting app
+        /// lets go of the mic. Off by default: a wrong stop loses audio.
+        public var autoStop = false
         enum CodingKeys: String, CodingKey {
             case enabled
+            case autoStop = "auto_stop"
             case ignoreApps = "ignore_apps"
         }
     }
@@ -449,6 +453,9 @@ public struct FiggConfig: Codable, Equatable, Sendable {
         detection:
           # Offer to record when another app (Zoom, Teams, Meet in a browser...) starts using the mic.
           enabled: \(detection.enabled)
+          # Stop recording when the meeting app lets go of the mic (needs enabled: true).
+          # A 15 s countdown lets you keep recording. false only offers to stop.
+          auto_stop: \(detection.autoStop)
           # Extra bundle IDs to never prompt for. Dictation apps (FluidVoice, Wispr Flow,
           # Siri) are already ignored. Find an app's ID with: osascript -e 'id of app "Name"'
           ignore_apps: [\(detection.ignoreApps.map(q).joined(separator: ", "))]
@@ -653,6 +660,7 @@ extension FiggConfig.Detection {
         let d = Self()
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
         ignoreApps = try c.decodeIfPresent([String].self, forKey: .ignoreApps) ?? d.ignoreApps
+        autoStop = try c.decodeIfPresent(Bool.self, forKey: .autoStop) ?? d.autoStop
     }
 }
 

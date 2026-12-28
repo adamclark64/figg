@@ -48,6 +48,7 @@ import Testing
         c.transcription.skipMicWhenMuted = false
         c.transcription.meetingApps = ["meet", "slack"]
         c.detection.ignoreApps = ["com.example.app"]
+        c.detection.autoStop = true
         c.appearance.theme = "system"
         c.appearance.loader = "fig"
         c.notes.template = "standup"
@@ -84,6 +85,13 @@ import Testing
         off.transcription.skipMicWhenMuted = false
         #expect(off.yaml().contains("\n  skip_mic_when_muted: false\n"))
         #expect(try FiggConfig.parse(off.yaml()) == off)
+    }
+
+    /// Files written before the setting existed keep asking before a stop.
+    @Test func autoStopIsOffByDefault() throws {
+        #expect(!FiggConfig().detection.autoStop)
+        #expect(try !FiggConfig.parse("detection:\n  enabled: true\n").detection.autoStop)
+        #expect(FiggConfig().yaml().contains("\n  auto_stop: false\n"))
     }
 
     /// Without the key every app is on; an empty list turns them all off;

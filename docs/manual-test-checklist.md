@@ -65,6 +65,9 @@ macOS permissions, or Bedrock.
 - [ ] "Not now": no second prompt during the same call
 - [ ] Record from the card: recording starts, the meeting app stays in front (figg does not come forward) and the recording widget appears
 - [ ] Record from the card; leave the call: "stopped using the microphone" card offers Stop
+- [ ] Settings > "Stop recording when the meeting ends" on, record a call for over a minute, leave it: the card counts down from 15 s, then recording stops and the notes are written
+- [ ] Same, but click Keep recording: it carries on. Same, but rejoin during the countdown: the card goes away and recording carries on. Same, but press ⌃⌥⌘R during the countdown: it stops once and the card goes away
+- [ ] Same setting, mute yourself for 30 s in Zoom, Meet, Teams and a Slack huddle: no countdown (note any app that lets go of the mic on mute)
 - [ ] Dictating with FluidVoice / Wispr Flow does not prompt
 
 ## Recording widget
